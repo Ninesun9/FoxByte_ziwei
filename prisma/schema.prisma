@@ -1,0 +1,67 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ChartRecord {
+  id          String      @id @default(cuid())
+  clientId    String
+  name        String?
+  gender      String
+  year        Int
+  month       Int
+  day         Int
+  hour        Int
+  unknownTime Boolean     @default(false)
+  province    String?
+  city        String?
+  longitude   Float?
+  chartJson   Json
+  summaryJson Json?
+  createdAt   DateTime    @default(now())
+  aiSessions  AiSession[]
+
+  @@index([clientId, createdAt])
+}
+
+model AiSession {
+  id            String      @id @default(cuid())
+  chartRecordId String
+  chartRecord   ChartRecord @relation(fields: [chartRecordId], references: [id], onDelete: Cascade)
+  topic         String?
+  model         String
+  status        String      @default("active")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  messages      AiMessage[]
+
+  @@index([chartRecordId, updatedAt])
+}
+
+model AiMessage {
+  id         String    @id @default(cuid())
+  sessionId  String
+  session    AiSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role       String
+  content    String
+  tokenUsage Json?
+  createdAt  DateTime  @default(now())
+
+  @@index([sessionId, createdAt])
+}
+
+model ApiLog {
+  id           String   @id @default(cuid())
+  route        String
+  method       String
+  statusCode   Int
+  durationMs   Int
+  errorSummary String?
+  createdAt    DateTime @default(now())
+
+  @@index([route, createdAt])
+}
