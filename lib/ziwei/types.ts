@@ -1,8 +1,9 @@
 export interface BirthInfo {
   year: number;      // Gregorian year
   month: number;     // Gregorian month (1-12)
-  day: number;       // Gregorian day
-  hour: number;      // 时辰 branch index (0=子, 1=丑, ... 11=亥)
+  day: number;       // Gregorian day (1-31)
+  hour: number;      // 时辰 branch index (0=子, 1=丑, ... 11=亥)；最终用于排盘的时辰
+  unknownTime?: boolean; // 时辰不详（不详时按子时排盘）
   gender: 'male' | 'female';
   name?: string;
   province?: string;   // 出生省份
@@ -28,11 +29,6 @@ export interface Star {
   brightness?: 'bright' | 'normal' | 'dim';  // 庙旺利陷
 }
 
-export interface SelfSihuaMark {
-  siHua: SiHua;       // 禄/权/科/忌
-  starName: string;   // 自化的星
-}
-
 export interface Palace {
   branch: number;      // 0-11 (地支索引)
   stem: number;        // 0-9 (天干索引)
@@ -42,8 +38,6 @@ export interface Palace {
   isCurrentDaXian?: boolean;
   isMingGong?: boolean;
   isShenGong?: boolean;
-  /** 宫干自化（倪师体系核心） */
-  selfSihua?: SelfSihuaMark[];
   /** 对宫地支索引（永远 = (branch + 6) % 12） */
   oppositeBranch?: number;
   /** 是否空宫（无主星） */
@@ -56,23 +50,27 @@ export interface Palace {
   borrowedStars?: string[];
 }
 
-export interface DaXianSiHua {
-  stemIndex: number;
-  stemName: string;
-  lu: string;    // 化禄星名
-  quan: string;  // 化权星名
-  ke: string;    // 化科星名
-  ji: string;    // 化忌星名
-}
-
 export interface DaXian {
   startAge: number;
   endAge: number;
   palaceBranch: number;
   palaceName: string;
-  stemIndex?: number;    // 大限宫的天干索引（用于大限四化）
-  stemName?: string;
-  siHua?: DaXianSiHua;   // 该大限四化（基于宫干）
+}
+
+// ─── 格局识别（与 patterns.ts 共享，置于此处避免循环依赖）──────────
+export interface PatternCondition {
+  required: string[];   // 必须满足条件（已通过的）
+  bonus?: string[];     // 加分项（已触发）
+  breaking?: string[];  // 破格警示（已触发）
+}
+
+export interface Pattern {
+  name: string;
+  level: 'excellent' | 'good' | 'neutral' | 'caution';
+  description: string;
+  palaces: string[];                 // 涉及宫位
+  conditions?: PatternCondition;     // 成立条件分层
+  source?: string;                   // 古籍出处
 }
 
 export interface ZiweiChart {
@@ -83,8 +81,14 @@ export interface ZiweiChart {
   wuxingJu: number;          // 五行局 (2,3,4,5,6)
   wuxingJuName: string;      // e.g. '水二局'
   ziweiPos: number;          // 紫微星位置
-  palaces: Palace[];         // 12宫，按地支0-11排序
+  palaces: Palace[];         // 12宫，按 iztro 顺序（地支 寅→丑）；渲染时须按 palace.branch 定位
   daXians: DaXian[];
   currentAge: number;
   currentDaXianIndex: number;
+  /** 识别出的格局列表 */
+  patterns: Pattern[];
+  /** 时辰来源：shichen=按时辰排盘, unknown=时辰不详 */
+  timeSource: 'shichen' | 'unknown';
+  /** 时辰是否不详（不详时按子时排盘，时柱相关结论不可信） */
+  unknownTime: boolean;
 }

@@ -5,10 +5,9 @@
 
 import { astro } from 'iztro';
 import { Solar } from 'lunar-javascript';
-import type { BirthInfo, LunarInfo, Star, Palace, DaXian, DaXianSiHua, ZiweiChart } from './types';
+import type { BirthInfo, LunarInfo, Star, Palace, DaXian, ZiweiChart } from './types';
 import { BRANCHES, STEMS } from './constants';
-// 飞星派工具仅供导出，不再在排盘时调用（倪师《天纪 03》：四化星永远固定不动）
-// import { detectSelfSihua, getSiHuaByStem } from './sihua';
+import { detectPatterns } from './patterns';
 
 // ─── 农历信息（兼容保留）────────────────────────────────────────
 export function getLunarInfo(year: number, month: number, day: number): LunarInfo {
@@ -145,7 +144,6 @@ export function generateChart(birthInfo: BirthInfo): ZiweiChart {
   const ziweiPos    = ziweiPalace?.branch ?? 0;
 
   // ── 大限数组（倪师《天纪》正统：四化永远固定，大限只看宫位移动）──
-  // 不再生成 daXians[].siHua / stemIndex / stemName（飞星派字段已下线）
   const daXians: DaXian[] = palaces
     .filter(p => p.daXianAge)
     .sort((a, b) => a.daXianAge![0] - b.daXianAge![0])
@@ -156,8 +154,6 @@ export function generateChart(birthInfo: BirthInfo): ZiweiChart {
       palaceName:   p.name,
     }));
 
-  // 宫干自化已下线（倪师不主张飞星派宫干自化论）
-
   const currentDaXianIndex = daXians.findIndex(
     dx => currentAge >= dx.startAge && currentAge <= dx.endAge,
   );
@@ -165,7 +161,11 @@ export function generateChart(birthInfo: BirthInfo): ZiweiChart {
   // ── 农历信息 ──
   const lunarInfo = getLunarInfo(year, month, day);
 
-  return {
+  // ── 时辰来源 ──
+  const unknownTime = birthInfo.unknownTime ?? false;
+  const timeSource: ZiweiChart['timeSource'] = unknownTime ? 'unknown' : 'shichen';
+
+  const chart: ZiweiChart = {
     birthInfo,
     lunarInfo,
     mingGongBranch: mingGongBranch >= 0 ? mingGongBranch : 0,
@@ -177,5 +177,13 @@ export function generateChart(birthInfo: BirthInfo): ZiweiChart {
     daXians,
     currentAge,
     currentDaXianIndex,
+    patterns: [],
+    timeSource,
+    unknownTime,
   };
+
+  // ── 格局识别（需要完整盘面，故最后填充）──
+  chart.patterns = detectPatterns(chart);
+
+  return chart;
 }

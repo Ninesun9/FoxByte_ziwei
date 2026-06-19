@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { buildInterpretationPrompt } from '@/lib/ai/prompt';
+import { createThinkFilter, parseSseData } from '@/lib/ai/stream';
+import { buildChartSummary } from '@/lib/charts/summary';
+import { generateChart } from '@/lib/ziwei/algorithm';
+
+describe('buildInterpretationPrompt', () => {
+  const chart = generateChart({ year: 1990, month: 5, day: 12, hour: 4, gender: 'male' });
+  const summary = buildChartSummary(chart);
+
+  it('embeds chart facts and twelve palaces', () => {
+    const { system, user } = buildInterpretationPrompt(chart, summary);
+    expect(system).toContain('紫微斗数');
+    expect(user).toContain('五行局');
+    expect(user).toContain(summary.mingGongName);
+    expect(user).toContain('十二宫主星');
+  });
+
+  it('focuses on a topic when provided', () => {
+    const { user } = buildInterpretationPrompt(chart, summary, '事业');
+    expect(user).toContain('用户重点关注');
+    expect(user).toContain('事业');
+  });
+
+  it('adds a caveat when the birth time is unknown', () => {
+    const unknown = generateChart({ year: 1990, month: 5, day: 12, hour: 0, gender: 'male', unknownTime: true });
+    const { user } = buildInterpretationPrompt(unknown, buildChartSummary(unknown));
+    expect(user).toContain('时辰不详');
+  });
+});
+
+describe('parseSseData', () => {
+  it('extracts content deltas', () => {
+    expect(parseSseData('{"choices":[{"delta":{"content":"你好"}}]}')).toEqual({ delta: '你好', usage: undefined });
+  });
+
+  it('returns null for the [DONE] sentinel and malformed json', () => {
+    expect(parseSseData('[DONE]')).toBeNull();
+    expect(parseSseData('not-json')).toBeNull();
+  });
+
+  it('captures usage from the final chunk', () => {
+    const chunk = parseSseData('{"choices":[{"delta":{}}],"usage":{"prompt_tokens":10,"completion_tokens":20,"total_tokens":30}}');
+    expect(chunk?.usage).toEqual({ promptTokens: 10, completionTokens: 20, totalTokens: 30 });
+  });
+});
+
+describe('createThinkFilter', () => {
+  function run(parts: string[]): string {
+    const f = createThinkFilter();
+    return parts.map(p => f.feed(p)).join('') + f.flush();
+  }
+
+  it('removes a think block delivered in one chunk', () => {
+    expect(run(['<think>推理</think>正文'])).toBe('正文');
+  });
+
+  it('removes a think block split across chunks (including the tags)', () => {
+    expect(run(['<thi', 'nk>推理过程', '继续</thi', 'nk>真', '正答案'])).toBe('真正答案');
+  });
+
+  it('passes through plain text untouched', () => {
+    expect(run(['你好', '世界'])).toBe('你好世界');
+  });
+
+  it('drops an unterminated think block on flush', () => {
+    expect(run(['正文<think>未闭合的推理'])).toBe('正文');
+  });
+});

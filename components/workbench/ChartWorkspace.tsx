@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChartBoard } from '@/components/chart/ChartBoard';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
+import { AiPanel } from '@/components/inspector/AiPanel';
 import { BirthProfileForm, type BirthFormValues } from '@/components/workbench/BirthProfileForm';
 import { RecentCharts, type RecentChartRow } from '@/components/workbench/RecentCharts';
 import { getClientId } from '@/lib/client-id';
@@ -118,10 +119,7 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
 
         <aside className="space-y-4">
           <InspectorPanel palace={selectedPalace} />
-          <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-4">
-            <h2 className="text-sm font-semibold">AI 解读</h2>
-            <p className="mt-2 text-sm text-muted">命盘生成后可接入流式解读。</p>
-          </section>
+          <AiPanel chartRecordId={chartId} clientId={clientId} />
         </aside>
       </div>
     </main>

@@ -15,23 +15,10 @@
  *  - 倪海厦《天纪》紫微斗数讲义
  */
 
-import type { ZiweiChart, Palace, Star } from './types';
+import type { ZiweiChart, Palace, Star, Pattern, PatternCondition } from './types';
 
-// ────────────────── 类型 ──────────────────
-export interface PatternCondition {
-  required: string[];   // 必须满足条件（已通过的）
-  bonus?: string[];     // 加分项（已触发）
-  breaking?: string[];  // 破格警示（已触发）
-}
-
-export interface Pattern {
-  name: string;
-  level: 'excellent' | 'good' | 'neutral' | 'caution';
-  description: string;
-  palaces: string[];                 // 涉及宫位
-  conditions?: PatternCondition;     // 成立条件分层（v2 新增）
-  source?: string;                   // 古籍出处（v2 新增）
-}
+// 类型 Pattern / PatternCondition 统一定义在 ./types（避免与命盘类型漂移），此处再导出方便消费方
+export type { Pattern, PatternCondition };
 
 // ────────────────── 常量 ──────────────────
 const SHA_NAMES = ['擎羊', '陀罗', '火星', '铃星', '地空', '地劫'];
