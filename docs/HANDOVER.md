@@ -1,6 +1,7 @@
 # Bazi Workbench 交接文档
 
-> 最后更新：2026-06-22 · 分支 `bazi-workbench-implementation`（新增校准环节 Phase 1–3）
+> 最后更新：2026-06-22 · 分支 `bazi-workbench-implementation`
+> 收尾批（2026-06-22）：prompt 补时辰、写/计费接口限流、README、recent 接口瘦身、AiPanel/校准历史回显 E2E、出生表单（时辰下拉+省份+真太阳时校正）、校准探针 v2（四化+天马）。校准环节 Phase 1–4 全部完成。
 
 ## 1. 这是什么
 
@@ -31,8 +32,9 @@ app/
     charts/                # POST 起盘+存库 / recent 列表 / [id] 详情（按 clientId 归属校验）
     ai/
       models/route.ts      # GET 可用模型（仅 {id,label}，不含凭证）
-      interpret/route.ts   # POST 流式解读 + 落 AiSession/AiMessage
+      interpret/route.ts   # POST 流式解读 + 落 AiSession/AiMessage（限流 6/分）
       sessions/route.ts    # GET 某命盘的解读历史
+    calibration/           # start（限流 20/分）/ answer / adopt / [chartRecordId] 历史
 components/
   chart/ChartBoard.tsx     # 十二宫盘面（★按地支定位，见 §6）
   chart/PalaceTile.tsx
@@ -45,10 +47,13 @@ components/
 lib/
   charts/fortune.ts        # buildFortuneSeries()：大限→运势指数 OHLC（纯函数，可单测）
   ziwei/
-    algorithm.ts           # generateChart()：调 iztro 组盘 + 填 patterns/timeSource
+    algorithm.ts           # generateChart()：调 iztro 组盘 + 填 patterns/timeSource（含真太阳时校正）
+    solar-time.ts          # correctTrueSolarHour()：经度时差+均时差 → 真太阳时时辰（纯函数）
     patterns.ts            # detectPatterns()：格局识别（被 algorithm 调用）
-    types.ts               # 全部领域类型（Pattern 等单一来源在此）
+    types.ts               # 全部领域类型（Pattern / SolarTimeCorrection 等单一来源在此）
     constants.ts           # 仅保留 STEMS / BRANCHES
+  bazi/engine.ts           # buildBaziChart()：四柱/大运（仅校准用，时辰无关项）
+  calibration/             # probes（探针v2）/ scoring / rectify / service（均纯函数）
   ai/
     providers.ts           # provider 注册表（env 驱动，凭证仅服务端）
     prompt.ts              # buildInterpretationPrompt()：盘面 → 受约束 prompt
@@ -57,9 +62,12 @@ lib/
   validation/birth.ts      # zod 校验出生输入
   db/prisma.ts             # Prisma 单例
   api/logging.ts           # writeApiLog()
+  api/rate-limit.ts        # checkRateLimit()：内存固定窗口限流（路由+IP+clientId）
   client-id.ts             # 浏览器匿名 clientId（localStorage）
 prisma/schema.prisma       # ChartRecord / AiSession / AiMessage / ApiLog
-tests/unit/                # vitest 用例
+                           #   + CalibrationSession / CalibrationProbe / CalibrationAnswer
+tests/unit/                # vitest 用例（63 例）
+tests/e2e/                 # Playwright（4 例：workspace / ai-history / calibration-history）
 ```
 
 ## 4. 本地运行
@@ -91,40 +99,34 @@ npm run build      # 生产构建
 ## 5. 当前状态
 
 ### ✅ 已完成并验证
-- 起盘 / 存库 / 最近列表 / 详情（计划 Task 1–5）
+- 起盘 / 存库 / 最近列表 / 详情（计划 Task 1–5）。`/api/charts/recent` 只取前端 `RecentChartRow` 用到的字段（不再随列表传 `summaryJson`）。
 - **「科技感」工作台 UI 重做**（见 §11）：两栏布局（左侧栏排盘+档案、主区盘面+K线+结果），**结果不再置于最右栏**；十二宫盘面、宫位 inspector、HUD 图标集
 - **运势「大限K线」图表**（见 §12）：`lib/charts/fortune.ts` + `components/chart/FortuneChart.tsx`，借鉴人生K线（curionox/lifekline）
-- **AI 双模型流式解读**（计划 Task 6–7）：provider 注册、受约束 prompt、SSE 流式、推理模型 `<think>` 过滤、按会话落库
-- 单测 63 个全绿；`tsc --noEmit`、`npm run build` 均通过
-- **Playwright E2E 主流程回归**（`npm run test:e2e`）：`playwright.config.ts` + `tests/e2e/workspace.spec.ts` 覆盖「起盘→盘面→宫位详情→校准入口」及「时辰不详→引导时辰校准」两条路径；`tests/e2e/global-setup.ts` 预热 dev 路由编译避免首跑超时。**不**触发真实 AI 调用（外部/计费/不稳定，仅断言面板渲染）。需 `DATABASE_URL` 可用（POST /api/charts 写库）
-- AI 网关已**对接真实 API 实测**：DeepSeek 与 MiniMax M3 均能产出引用真实盘面、无幻觉的解读
-- **校准环节（Calibration）Phase 1–2**（设计见 `docs/superpowers/specs/2026-06-19-calibration-design.md`）：
+- **AI 双模型流式解读**（计划 Task 6–7）：provider 注册、受约束 prompt、SSE 流式、推理模型 `<think>` 过滤、按会话落库。prompt 已含出生时辰（已知时辰盘）。
+- **真太阳时校正**（2026-06-22，方法学经用户确认：完整真太阳时含均时差 + 自动覆盖所选时辰）：`lib/ziwei/solar-time.ts`（纯函数，经度时差+均时差）→ `generateChart` 在「有经度且时辰已知」时用 `correctedHour`（跨午夜则偏移日期）排盘，`timeSource='truesolar'`，`solarTimeCorrection` 挂到 `ZiweiChart`；prompt/盘面中宫/表单三处如实标注。无经度或时辰不详的盘行为不变。**粒度限制**：表单仅到时辰（2 小时一格），校正以时辰中心为代表时刻，边界附近会损失精度——已在代码/UI 诚实标注；要更准需采集精确到分钟的钟表时间。
+- **出生表单完善**：时辰改下拉（子/丑/寅…含时段，值仍为地支序号）、新增省份字段（经 `ChartWorkspace` 透传）。
+- **写/计费接口限流**：`lib/api/rate-limit.ts`（内存固定窗口，key=路由+IP+clientId）接入 `POST /api/charts`（10/分）、`/api/calibration/start`（20/分）、`/api/ai/interpret`（6/分，外部计费故最紧），超限 429 + `Retry-After`。**单实例内存态**，多实例需换共享存储（Redis）。
+- **校准环节（Calibration）Phase 1–4**（设计见 `docs/superpowers/specs/2026-06-19-calibration-design.md`）：
   - Phase 1：八字引擎 `lib/bazi/engine.ts`（lunar-javascript 四柱/大运/流年）+ 探针生成 `lib/calibration/probes.ts`，纯函数 + 单测
   - Phase 2：时辰反推闭环——`lib/calibration/{scoring,rectify,service}.ts`、四个 `/api/calibration/*` 路由、`CalibrationPanel`/`ProbeQuestion`/`RectifyResult` 组件、Prisma 三张表（`CalibrationSession`/`CalibrationProbe`/`CalibrationAnswer`）+ migration
   - **已接入工作台**：`ChartWorkspace` 右栏在有命盘时渲染 `CalibrationPanel`；`unknownTime` 盘默认引导时辰校准，已知时辰盘可选主题校准；采用某时辰经 `onAdopted` 新建命盘并切换
   - Phase 3：emphasis 确认主题已**真正注入解读**——`/api/calibration/answer` 把 `confirmedThemes` 存进 `CalibrationSession.resultJson`，`/api/ai/interpret` 取该命盘最近一次已答 emphasis 会话的主题，经 `buildInterpretationPrompt(...，confirmedThemes)` 注入「已确认侧重主题」段落（带"严禁据此编造"护栏）。属**用户主动校准后才生效的 opt-in 软侧重**，未校准则无此段。
+  - Phase 4（2026-06-22）：①**历史回显**——`CalibrationPanel` idle 阶段经 `/api/calibration/[chartRecordId]` 回显该盘上一次有结论的校准（emphasis 显示已确认侧重主题、rectify 显示最可能时辰+置信+是否已采用），`historyTick` 让「重新开始」回到 idle 也能看到本次结论；②**置信可视化**——`RectifyResult` 的似然进度条 + 高/中/低置信标签；③**探针 v2**——在 v1 基础上加 **四化探针**（流年命宫逢化禄/权/科→正、化忌→负，各上限 2、同年不双问）与 **天马驿动**（→move，上限 1，id `ziwei-tianma-*`）；四化随时辰旋转，是更强的时辰判别信号，总数仍 ≤30。
+- 单测 63 例全绿；`tsc --noEmit`、`npm run build` 均通过
+- **Playwright E2E**（`npm run test:e2e`，4 例）：`workspace.spec.ts`（主流程 + 时辰不详引导）、`ai-history.spec.ts`（AiPanel 切盘历史回显）、`calibration-history.spec.ts`（校准结论回显）；后两者用 Prisma 预置会话、**不**触发真实 AI。`global-setup.ts` 预热 dev 路由；`playwright.config.ts` 经 `@next/env` 的 `loadEnvConfig` 让测试进程读到 `DATABASE_URL`（POST /api/charts 与预置会话均需可用 DB）。
+- AI 网关已**对接真实 API 实测**：DeepSeek 与 MiniMax M3 均能产出引用真实盘面、无幻觉的解读
 
 ### ⚠️ 已实现并已用真实 Postgres 手测
-> 本轮用 docker `postgres:16` 跑通整链路（迁移→起盘→校准→解读→隔离）：
+> 用 docker `postgres:16` 跑通整链路（迁移→起盘→校准→解读→隔离）：
 - `/api/ai/interpret` **落库**（`AiSession`/`AiMessage`）：真实 DeepSeek 调用产出流式解读，DB 落 user+assistant 两条消息、`X-Session-Id` 头正常。✅
 - **校准全链路**：emphasis（`confirmedThemes` 落 `resultJson`）、rectify（start→answer→ranking→adopt 新盘、session 置 `adopted`）。✅
 - **归属隔离**：他人 `clientId` 读盘/起校准均 404。✅
-- ~~仍待浏览器实测：`AiPanel` 切盘历史回显~~ ✅ 已加 Playwright E2E（2026-06-22，`tests/e2e/ai-history.spec.ts`）：用 Prisma 预置一次 `AiSession`+`AiMessage`（带唯一标记正文），设 `localStorage` clientId 与命盘归属一致，导航到 `/charts/[id]` 断言面板回显该标记；**不**触发真实 AI。`playwright.config.ts` 经 `@next/env` 的 `loadEnvConfig` 让测试进程也读到 `DATABASE_URL`。
+- `AiPanel` / 校准历史回显已由上述 E2E 走真实浏览器验证。
 
 ### ❌ 尚未做 / 待修
-- ~~**prompt 缺时辰**~~ ✅ 已修（2026-06-22）：`buildInterpretationPrompt` 基本信息段在 `!chart.unknownTime` 时补「出生时辰：X时」（`BRANCH_NAMES[birthInfo.hour]`）；`unknownTime` 盘仍不列时辰。`ai-prompt.test.ts` 已加正反断言守护（已知盘含「出生时辰：辰时」、不详盘不含「出生时辰」）。
-- 校准 Phase 4 打磨：
-  - ~~历史回显~~ ✅ 已做（2026-06-22）：`CalibrationPanel` idle 阶段经 `/api/calibration/[chartRecordId]`（原已建但未接）回显该盘上一次有结论的校准——emphasis 显示已确认侧重主题、rectify 显示最可能时辰+置信+是否已采用；`historyTick` 让「重新开始」回到 idle 也能看到本次结论。E2E：`tests/e2e/calibration-history.spec.ts`。
-  - ~~置信可视化~~ ✅ 早已在 `RectifyResult`（似然进度条 + 高/中/低置信标签 + 低置信提示）。
-  - ~~八字探针 v2 规则~~ ✅ 已做（2026-06-22）：在 v1（大限/桃花/主题宫/煞星 + 八字大运/冲日支）基础上加入 **四化探针**（流年命宫逢化禄/权/科→正、化忌→负，吉化与忌各上限 2、同年不双问）与 **天马驿动**（流年命宫坐天马→move，上限 1，id `ziwei-tianma-*` 与 Z3 主题宫 move 区分）。四化星随时辰旋转所在宫，是更强的**时辰判别**信号。`calibration-probes.test.ts` 加 3 例：四化极性/上限/不泄露、天马上限、ziwei 探针时辰敏感性。实测总数仍 ≤30（样本 19–22）。
-- ~~项目 README~~ ✅ 已补（2026-06-22，根目录 `README.md`）
-- 出生表单完善：~~时辰下拉（子/丑/寅…）~~ ✅（2026-06-22，`BirthProfileForm` 时辰改 `select`，选项含时段，值仍为地支序号 0–11）；~~采集 province~~ ✅（表单加省份字段并经 `ChartWorkspace` 透传，后端校验早已支持）。
-- ~~真太阳时校正~~ ✅ 已做（2026-06-22，方法学经用户确认：**含均时差的完整真太阳时** + **自动覆盖所选时辰**）：
-  - `lib/ziwei/solar-time.ts`（纯函数）：经度时差 `4×(经度−120°)` + 均时差（经典近似式），把所选标准时时辰校正为真太阳时时辰；跨午夜给出 `dayOffset`。
-  - `generateChart`：提供经度且时辰已知时，用 `correctedHour` 与（跨午夜则偏移的）日期排盘，`timeSource='truesolar'`，并把 `solarTimeCorrection` 挂到 `ZiweiChart`。无经度 / 时辰不详的盘**不**校正（行为不变）。
-  - prompt 据 `correctedHour` 报告出生时辰并附校正说明（避免误导 AI）；盘面中宫显示「真太阳时校正 X→Y时」（hover 看经度/均时差分量）；表单经度下方有提示。
-  - 单测 `solar-time.test.ts`（11 例：均时差区间、时辰映射、西经提前、跨午夜、generateChart 集成）+ ai-prompt 校正断言。
-  - **粒度限制**：表单仅采到时辰（两小时一格），校正以时辰中心为代表时刻，边界附近可能损失精度——已在代码/UI 诚实标注。若要更准需采集精确到分钟的钟表时间。
+- **真太阳时粒度**（改进项，非 bug）：当前以时辰中心做校正，边界附近精度有限；如要精确需把出生表单时辰改为「时:分」并接通到 `correctTrueSolarHour`。
+- **限流仅单实例有效**：上线多实例 / serverless 前需把 `lib/api/rate-limit.ts` 换成共享存储（Redis）。
+- **未配置 git remote / 未部署**：仓库无 remote、`gh` 未装；推送需提供远程 URL。曾明文传过的 DeepSeek/MiniMax key 用户明确**不轮换**。
 - 用户账户 / 支付 / 管理后台 / 营销页（spec 明确不在首发范围）
 
 ## 6. 关键设计决策（改代码前必读）
@@ -138,6 +140,9 @@ npm run build      # 生产构建
 7. **匿名归属**：没有账户系统，靠浏览器 `clientId`（localStorage）。所有读取命盘的接口都按 `clientId` 校验归属。
 8. **设计系统集中在 CSS 变量**：主题色板/字体/组件类（`.panel`/`.btn`/`.chip`/`.panel-head` 等）全在 `app/globals.css` + `tailwind.config.ts`。改风格优先调 CSS 变量与这些类，别在各组件里散落硬编码颜色（旧版散落 `bg-white`/`amber-50` 已清掉）。详见 §11。
 9. **图表零依赖**：运势 K 线是手写 SVG（`FortuneChart.tsx`），未引 recharts 等库。新图表沿用此法（可控、无 SSR 风险）。
+10. **真太阳时自动覆盖时辰**：`generateChart` 在「有经度且时辰已知」时，会用 `lib/ziwei/solar-time.ts` 校正后的时辰（必要时连日期一起）排盘，并非用户原选时辰——`birthInfo.hour` 保留原值，校正详情在 `chart.solarTimeCorrection`、`timeSource='truesolar'`。任何依赖时辰的逻辑（如 prompt）应读 `solarTimeCorrection.correctedHour` 而非 `birthInfo.hour`。校正以时辰中心为代表时刻（粒度所限）。
+11. **限流是内存固定窗口**：`lib/api/rate-limit.ts` 单实例有效；新增写/计费路由时套用 `checkRateLimit(rateLimitKey(route, request, clientId), {...})`，多实例上线须换 Redis。
+12. **校准探针「先答后揭」**：`question` 中性、不得泄露盘面术语（大限/大运/桃花/煞/冲/四化…），盘面依据只放 `rationale`，作答后才揭示；`calibration-probes.test.ts` 有正则守护。新增规则务必遵守。
 
 ## 7. 数据模型（`prisma/schema.prisma`）
 
@@ -152,9 +157,9 @@ npm run build      # 生产构建
 - `generate-chart.test.ts` — 盘面完整性 + 地支覆盖（盘面定位前提）+ patterns/timeSource
 - `birth-validation.test.ts` — 出生输入校验
 - `chart-summary.test.ts` — 摘要抽取
-- `ai-prompt.test.ts` — prompt 构造 + SSE 解析 + `<think>` 过滤（含跨 chunk）
+- `ai-prompt.test.ts` — prompt 构造（含出生时辰 / 真太阳时校正 / emphasis）+ SSE 解析 + `<think>` 过滤（含跨 chunk）
 - `ai-providers.test.ts` — provider 注册表（仅列已配 key 的、env override、未配置抛错）
-- `bazi-engine.test.ts` / `calibration-probes.test.ts` / `calibration-scoring.test.ts` — 校准三件套
+- `bazi-engine.test.ts` / `calibration-probes.test.ts`（含探针 v2：四化极性/上限/不泄露、时辰敏感性）/ `calibration-scoring.test.ts` — 校准三件套
 - `fortune.test.ts` — 运势 OHLC 边界 / 当前大限标记 / 确定性
 - `rate-limit.test.ts` — 限流固定窗口 / 重置 / 分键 / IP 解析
 - `solar-time.test.ts` — 真太阳时校正（均时差、时辰映射、跨午夜、generateChart 集成）
@@ -165,17 +170,19 @@ npm run build      # 生产构建
 
 ## 9. 安全与运维提醒
 
-- **密钥**：曾在协作过程中明文传递的 DeepSeek / MiniMax key 建议轮换。生产环境用平台 secret 注入，勿落仓库。
-- ~~**无限建盘**~~ ✅ 已加内存级限流（2026-06-22）：`lib/api/rate-limit.ts`（固定窗口，key=路由+IP+clientId），接入三条写/计费路由——`POST /api/charts`（10/分）、`/api/calibration/start`（20/分）、`/api/ai/interpret`（6/分，外部计费故最紧），超限返回 429 + `Retry-After`。**单实例内存态**，多实例部署需换共享存储（Redis）。`rate-limit.test.ts` 覆盖窗口/重置/分键/IP 解析。
-- ~~`recent` 接口取了 `summaryJson` 但前端未用~~ ✅ 已清理（2026-06-22）：`select` 仅留 `RecentChartRow` 实际渲染字段（去掉 `summaryJson`/`unknownTime`/`createdAt`，`orderBy` 不受影响）。
+- **密钥**：曾在协作过程中明文传递的 DeepSeek / MiniMax key——用户明确**不轮换**。生产环境仍建议用平台 secret 注入，勿落仓库。
+- **限流已加但仅单实例**：`lib/api/rate-limit.ts`（固定窗口，key=路由+IP+clientId）接入 `POST /api/charts`（10/分）、`/api/calibration/start`（20/分）、`/api/ai/interpret`（6/分），超限 429 + `Retry-After`，`rate-limit.test.ts` 覆盖窗口/重置/分键/IP。**内存态**，多实例部署须换共享存储（Redis）。
+- **匿名归属**：无账户系统，全靠浏览器 `clientId`；所有读盘接口按 `clientId` 校验。
 
 ## 10. 建议的下一步优先级
 
-1. ~~修 prompt 缺时辰的小 bug~~ ✅ 已完成（2026-06-22）。
-2. ~~`POST /api/charts` 加限流~~ ✅ 已完成（2026-06-22，含 calibration/start 与 ai/interpret）；~~轮换 key~~（用户明确不换）。
-3. ~~补 README~~ ✅ 已完成（2026-06-22）；~~浏览器实测 `AiPanel` 历史回显~~ ✅ 已加 E2E（2026-06-22）。
-4. 校准 Phase 4：~~历史回显~~ ✅、~~置信可视化~~ ✅（早已有）；剩八字探针 v2 规则。运势 K 线可加流年级别细分 / hover 自定义 tooltip。
-5. ~~出生表单完善：时辰下拉、采集 province、真太阳时校正~~ ✅ 全部完成（2026-06-22）。
+> §5「下一步优先级」原列表已全部完成。剩余可选方向：
+
+1. **推送 / 部署**：配置 git remote 后推 `bazi-workbench-implementation`；或合回 `master`。
+2. **限流换共享存储（Redis）**——上线多实例前的前置项。
+3. **真太阳时精确化**：出生表单时辰改「时:分」并接通 `correctTrueSolarHour`，消除时辰中心近似。
+4. **运势 K 线增强**：流年级别细分 / hover 自定义 tooltip。
+5. 视产品方向再议：用户账户 / 支付 / 管理后台 / 营销页（spec 明确不在首发范围）。
 
 > 已完成：真实 Postgres 手测全链路（原 1）、Playwright E2E 主流程回归（原 2）。
 
