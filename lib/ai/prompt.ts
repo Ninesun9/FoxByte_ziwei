@@ -71,6 +71,13 @@ export function buildInterpretationPrompt(
   const timeCaveat = chart.unknownTime
     ? '【注意】时辰不详，已按子时排盘，命宫/身宫及时柱相关结论不可靠，请在解读中说明。'
     : '';
+  // 真太阳时校正后，实际排盘时辰为 correctedHour（非用户原选）；prompt 须据此报告，避免误导。
+  const corr = chart.solarTimeCorrection;
+  const effectiveHour = corr ? corr.correctedHour : birthInfo.hour;
+  const solarNote =
+    corr && corr.changed
+      ? `（已按出生地经度做真太阳时校正：原选${BRANCH_NAMES[corr.originalHour]}时 → 实际排盘${BRANCH_NAMES[corr.correctedHour]}时）`
+      : '';
   const emphasis = confirmedThemes?.length ? describeEmphasis(confirmedThemes) : '';
 
   const user = [
@@ -79,7 +86,7 @@ export function buildInterpretationPrompt(
     '## 基本信息',
     `性别：${genderText}`,
     `公历生日：${birthInfo.year}-${birthInfo.month}-${birthInfo.day}`,
-    ...(chart.unknownTime ? [] : [`出生时辰：${BRANCH_NAMES[birthInfo.hour]}时`]),
+    ...(chart.unknownTime ? [] : [`出生时辰：${BRANCH_NAMES[effectiveHour]}时${solarNote}`]),
     `五行局：${chart.wuxingJuName}`,
     `命宫：${summary.mingGongName}（主星：${summary.mingGongStars.join('、') || '空宫'}）`,
     `身宫：${summary.shenGongName}`,

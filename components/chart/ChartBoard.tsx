@@ -32,6 +32,8 @@ export function ChartBoard({
 }) {
   const { birthInfo } = chart;
   const genderText = birthInfo.gender === 'male' ? '乾造 · 男' : '坤造 · 女';
+  const SHICHEN = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+  const solar = chart.solarTimeCorrection;
 
   return (
     <div className="panel min-w-[680px] !p-3">
@@ -56,6 +58,14 @@ export function ChartBoard({
           <div className="mt-1 text-xs text-muted">
             当前年龄 <span className="tnum text-ink">{chart.currentAge}</span>
           </div>
+          {solar?.changed && (
+            <div
+              className="mt-2 rounded-md border border-line bg-[rgba(201,162,71,0.08)] px-2 py-1 text-[11px] leading-4 text-muted"
+              title={`经度时差 ${solar.longitudeMinutes}min + 均时差 ${solar.eotMinutes}min`}
+            >
+              真太阳时校正 <span className="text-gold">{SHICHEN[solar.originalHour]}→{SHICHEN[solar.correctedHour]}时</span>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -136,6 +136,7 @@ export function BirthProfileForm({
       <div>
         <label className="label">经度</label>
         <input aria-label="经度" placeholder="可选（如 116.4）" className="mt-1.5" value={values.longitude} onChange={event => update('longitude', event.target.value)} />
+        <p className="mt-1 text-[11px] leading-4 text-muted">填经度将按真太阳时（经度时差+均时差）自动校正起盘时辰。</p>
       </div>
 
       <button className="btn btn-primary w-full tracking-[0.3em]" disabled={loading}>

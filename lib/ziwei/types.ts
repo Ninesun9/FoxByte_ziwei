@@ -1,3 +1,5 @@
+import type { SolarTimeCorrection } from './solar-time';
+
 export interface BirthInfo {
   year: number;      // Gregorian year
   month: number;     // Gregorian month (1-12)
@@ -73,6 +75,8 @@ export interface Pattern {
   source?: string;                   // 古籍出处
 }
 
+export type { SolarTimeCorrection };
+
 export interface ZiweiChart {
   birthInfo: BirthInfo;
   lunarInfo: LunarInfo;
@@ -87,8 +91,10 @@ export interface ZiweiChart {
   currentDaXianIndex: number;
   /** 识别出的格局列表 */
   patterns: Pattern[];
-  /** 时辰来源：shichen=按时辰排盘, unknown=时辰不详 */
-  timeSource: 'shichen' | 'unknown';
+  /** 时辰来源：shichen=按时辰排盘, truesolar=经真太阳时校正后排盘, unknown=时辰不详 */
+  timeSource: 'shichen' | 'truesolar' | 'unknown';
   /** 时辰是否不详（不详时按子时排盘，时柱相关结论不可信） */
   unknownTime: boolean;
+  /** 真太阳时校正详情（提供经度且时辰已知时才有） */
+  solarTimeCorrection?: SolarTimeCorrection;
 }

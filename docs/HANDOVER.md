@@ -16,7 +16,7 @@
 - **Tailwind CSS 3** —— 「数据终端 / 科技感」深色主题（见 §11）；图表为零依赖手写 SVG，不引图表库
 - **Prisma 6 + PostgreSQL**（持久化命盘、AI 会话、API 日志）
 - **iztro**（排盘核心，项目不自己造排盘轮子）+ **lunar-javascript**（农历）
-- **Vitest**（单测，42 例）/ **Playwright**（E2E 主流程回归，`npm run test:e2e`）
+- **Vitest**（单测，60 例）/ **Playwright**（E2E 主流程回归，`npm run test:e2e`）
 - AI：**OpenAI 兼容**的多 provider 网关（当前接入 DeepSeek、MiniMax M3）
 
 ## 3. 目录结构（关键部分）
@@ -95,7 +95,7 @@ npm run build      # 生产构建
 - **「科技感」工作台 UI 重做**（见 §11）：两栏布局（左侧栏排盘+档案、主区盘面+K线+结果），**结果不再置于最右栏**；十二宫盘面、宫位 inspector、HUD 图标集
 - **运势「大限K线」图表**（见 §12）：`lib/charts/fortune.ts` + `components/chart/FortuneChart.tsx`，借鉴人生K线（curionox/lifekline）
 - **AI 双模型流式解读**（计划 Task 6–7）：provider 注册、受约束 prompt、SSE 流式、推理模型 `<think>` 过滤、按会话落库
-- 单测 42 个全绿；`tsc --noEmit`、`npm run build` 均通过
+- 单测 60 个全绿；`tsc --noEmit`、`npm run build` 均通过
 - **Playwright E2E 主流程回归**（`npm run test:e2e`）：`playwright.config.ts` + `tests/e2e/workspace.spec.ts` 覆盖「起盘→盘面→宫位详情→校准入口」及「时辰不详→引导时辰校准」两条路径；`tests/e2e/global-setup.ts` 预热 dev 路由编译避免首跑超时。**不**触发真实 AI 调用（外部/计费/不稳定，仅断言面板渲染）。需 `DATABASE_URL` 可用（POST /api/charts 写库）
 - AI 网关已**对接真实 API 实测**：DeepSeek 与 MiniMax M3 均能产出引用真实盘面、无幻觉的解读
 - **校准环节（Calibration）Phase 1–2**（设计见 `docs/superpowers/specs/2026-06-19-calibration-design.md`）：
@@ -119,7 +119,12 @@ npm run build      # 生产构建
   - 八字探针 v2 规则（仍待做）：当前探针来自紫微大限/流年 + 八字四柱启发式，可细化命中规则、扩主题覆盖。
 - ~~项目 README~~ ✅ 已补（2026-06-22，根目录 `README.md`）
 - 出生表单完善：~~时辰下拉（子/丑/寅…）~~ ✅（2026-06-22，`BirthProfileForm` 时辰改 `select`，选项含时段，值仍为地支序号 0–11）；~~采集 province~~ ✅（表单加省份字段并经 `ChartWorkspace` 透传，后端校验早已支持）。
-- 真太阳时校正（相关类型本轮已**移除**，见 §6；若要做需重新引入并接通经度→时辰）——**待定方法学**：是否/如何应用（仅经度时差 vs 含均时差；是否自动覆盖用户所选时辰）需与倪海厦立场对齐后再做。
+- ~~真太阳时校正~~ ✅ 已做（2026-06-22，方法学经用户确认：**含均时差的完整真太阳时** + **自动覆盖所选时辰**）：
+  - `lib/ziwei/solar-time.ts`（纯函数）：经度时差 `4×(经度−120°)` + 均时差（经典近似式），把所选标准时时辰校正为真太阳时时辰；跨午夜给出 `dayOffset`。
+  - `generateChart`：提供经度且时辰已知时，用 `correctedHour` 与（跨午夜则偏移的）日期排盘，`timeSource='truesolar'`，并把 `solarTimeCorrection` 挂到 `ZiweiChart`。无经度 / 时辰不详的盘**不**校正（行为不变）。
+  - prompt 据 `correctedHour` 报告出生时辰并附校正说明（避免误导 AI）；盘面中宫显示「真太阳时校正 X→Y时」（hover 看经度/均时差分量）；表单经度下方有提示。
+  - 单测 `solar-time.test.ts`（11 例：均时差区间、时辰映射、西经提前、跨午夜、generateChart 集成）+ ai-prompt 校正断言。
+  - **粒度限制**：表单仅采到时辰（两小时一格），校正以时辰中心为代表时刻，边界附近可能损失精度——已在代码/UI 诚实标注。若要更准需采集精确到分钟的钟表时间。
 - 用户账户 / 支付 / 管理后台 / 营销页（spec 明确不在首发范围）
 
 ## 6. 关键设计决策（改代码前必读）
@@ -151,10 +156,12 @@ npm run build      # 生产构建
 - `ai-providers.test.ts` — provider 注册表（仅列已配 key 的、env override、未配置抛错）
 - `bazi-engine.test.ts` / `calibration-probes.test.ts` / `calibration-scoring.test.ts` — 校准三件套
 - `fortune.test.ts` — 运势 OHLC 边界 / 当前大限标记 / 确定性
+- `rate-limit.test.ts` — 限流固定窗口 / 重置 / 分键 / IP 解析
+- `solar-time.test.ts` — 真太阳时校正（均时差、时辰映射、跨午夜、generateChart 集成）
 
 `tests/e2e/`：`workspace.spec.ts`（主流程回归）+ `ai-history.spec.ts`（AiPanel 切盘历史回显）+ `calibration-history.spec.ts`（校准结论回显）+ `global-setup.ts`（预热）。后两者用 Prisma 预置会话、不调真实 AI。
 
-跑：`npm run test`（单测 42 例）/ `npm run test:e2e`（需 `DATABASE_URL`）。
+跑：`npm run test`（单测 60 例）/ `npm run test:e2e`（需 `DATABASE_URL`）。
 
 ## 9. 安全与运维提醒
 
@@ -168,7 +175,7 @@ npm run build      # 生产构建
 2. ~~`POST /api/charts` 加限流~~ ✅ 已完成（2026-06-22，含 calibration/start 与 ai/interpret）；~~轮换 key~~（用户明确不换）。
 3. ~~补 README~~ ✅ 已完成（2026-06-22）；~~浏览器实测 `AiPanel` 历史回显~~ ✅ 已加 E2E（2026-06-22）。
 4. 校准 Phase 4：~~历史回显~~ ✅、~~置信可视化~~ ✅（早已有）；剩八字探针 v2 规则。运势 K 线可加流年级别细分 / hover 自定义 tooltip。
-5. （可选）出生表单完善：时辰用"子/丑/寅…"下拉、采集 province；真太阳时校正。
+5. ~~出生表单完善：时辰下拉、采集 province、真太阳时校正~~ ✅ 全部完成（2026-06-22）。
 
 > 已完成：真实 Postgres 手测全链路（原 1）、Playwright E2E 主流程回归（原 2）。
 

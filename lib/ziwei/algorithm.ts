@@ -5,9 +5,10 @@
 
 import { astro } from 'iztro';
 import { Solar } from 'lunar-javascript';
-import type { BirthInfo, LunarInfo, Star, Palace, DaXian, ZiweiChart } from './types';
+import type { BirthInfo, LunarInfo, Star, Palace, DaXian, ZiweiChart, SolarTimeCorrection } from './types';
 import { BRANCHES, STEMS } from './constants';
 import { detectPatterns } from './patterns';
+import { correctTrueSolarHour } from './solar-time';
 
 // ─── 农历信息（兼容保留）────────────────────────────────────────
 export function getLunarInfo(year: number, month: number, day: number): LunarInfo {
@@ -64,11 +65,28 @@ function parseWuxingJu(name: string): number {
 // ─── 主函数：生成命盘 ────────────────────────────────────────────
 export function generateChart(birthInfo: BirthInfo): ZiweiChart {
   const { year, month, day, hour, gender } = birthInfo;
+  const unknownTime = birthInfo.unknownTime ?? false;
+
+  // ── 真太阳时校正（提供经度且时辰已知时）──
+  // 用户所选为标准时（UTC+8）时辰；据出生地经度校正为真太阳时时辰再排盘。
+  // 自动覆盖所选时辰（见交接 §6 决策）；跨午夜则同步偏移日期。
+  let effYear = year, effMonth = month, effDay = day, effHour = hour;
+  let solarTimeCorrection: SolarTimeCorrection | undefined;
+  if (!unknownTime && typeof birthInfo.longitude === 'number') {
+    solarTimeCorrection = correctTrueSolarHour({ year, month, day, hour, longitude: birthInfo.longitude });
+    effHour = solarTimeCorrection.correctedHour;
+    if (solarTimeCorrection.dayOffset !== 0) {
+      const shifted = new Date(Date.UTC(year, month - 1, day + solarTimeCorrection.dayOffset));
+      effYear = shifted.getUTCFullYear();
+      effMonth = shifted.getUTCMonth() + 1;
+      effDay = shifted.getUTCDate();
+    }
+  }
 
   // 调用 iztro 排盘
-  const solarDate = `${year}-${month}-${day}`;
+  const solarDate = `${effYear}-${effMonth}-${effDay}`;
   const iztroGender = gender === 'male' ? '男' : '女';
-  const astrolabe = astro.bySolar(solarDate, hour, iztroGender, true, 'zh-CN');
+  const astrolabe = astro.bySolar(solarDate, effHour, iztroGender, true, 'zh-CN');
 
   // ── 组装十二宫 ──
   const palaces: Palace[] = astrolabe.palaces.map(p => {
@@ -158,12 +176,15 @@ export function generateChart(birthInfo: BirthInfo): ZiweiChart {
     dx => currentAge >= dx.startAge && currentAge <= dx.endAge,
   );
 
-  // ── 农历信息 ──
-  const lunarInfo = getLunarInfo(year, month, day);
+  // ── 农历信息（用校正后的有效日期）──
+  const lunarInfo = getLunarInfo(effYear, effMonth, effDay);
 
   // ── 时辰来源 ──
-  const unknownTime = birthInfo.unknownTime ?? false;
-  const timeSource: ZiweiChart['timeSource'] = unknownTime ? 'unknown' : 'shichen';
+  const timeSource: ZiweiChart['timeSource'] = unknownTime
+    ? 'unknown'
+    : solarTimeCorrection
+      ? 'truesolar'
+      : 'shichen';
 
   const chart: ZiweiChart = {
     birthInfo,
@@ -180,6 +201,7 @@ export function generateChart(birthInfo: BirthInfo): ZiweiChart {
     patterns: [],
     timeSource,
     unknownTime,
+    solarTimeCorrection,
   };
 
   // ── 格局识别（需要完整盘面，故最后填充）──

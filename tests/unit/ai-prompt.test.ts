@@ -30,6 +30,16 @@ describe('buildInterpretationPrompt', () => {
     expect(user).not.toContain('出生时辰'); // unknown time must not assert a 时辰
   });
 
+  it('reports the true-solar-corrected hour, not the raw input', () => {
+    // longitude 90° pulls 午(6) earlier to 巳(5); prompt must report 巳 + the correction note
+    const corrected = generateChart({ year: 1990, month: 5, day: 12, hour: 6, gender: 'male', longitude: 90 });
+    expect(corrected.solarTimeCorrection?.changed).toBe(true);
+    const { user } = buildInterpretationPrompt(corrected, buildChartSummary(corrected));
+    expect(user).toContain('出生时辰：巳时');
+    expect(user).toContain('真太阳时校正');
+    expect(user).not.toContain('出生时辰：午时');
+  });
+
   it('injects confirmed emphasis themes with an anti-fabrication guardrail', () => {
     const { user } = buildInterpretationPrompt(chart, summary, undefined, ['career', 'relationship']);
     expect(user).toContain('已确认侧重主题');
