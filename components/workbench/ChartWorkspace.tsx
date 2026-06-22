@@ -74,6 +74,7 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
           hour: values.hour,
           unknownTime: values.unknownTime,
           gender: values.gender,
+          province: values.province || undefined,
           city: values.city || undefined,
           longitude: values.longitude || undefined,
         }),

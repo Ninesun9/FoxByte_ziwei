@@ -11,9 +11,26 @@ export interface BirthFormValues {
   hour: string;
   unknownTime: boolean;
   gender: 'male' | 'female';
+  province: string;
   city: string;
   longitude: string;
 }
+
+// 十二时辰（地支序号 + 时段），用于下拉。子时跨日按 23–01 计。
+const SHICHEN_OPTIONS: { value: number; label: string }[] = [
+  { value: 0, label: '子时 23:00–01:00' },
+  { value: 1, label: '丑时 01:00–03:00' },
+  { value: 2, label: '寅时 03:00–05:00' },
+  { value: 3, label: '卯时 05:00–07:00' },
+  { value: 4, label: '辰时 07:00–09:00' },
+  { value: 5, label: '巳时 09:00–11:00' },
+  { value: 6, label: '午时 11:00–13:00' },
+  { value: 7, label: '未时 13:00–15:00' },
+  { value: 8, label: '申时 15:00–17:00' },
+  { value: 9, label: '酉时 17:00–19:00' },
+  { value: 10, label: '戌时 19:00–21:00' },
+  { value: 11, label: '亥时 21:00–23:00' },
+];
 
 const initialValues: BirthFormValues = {
   name: '',
@@ -23,6 +40,7 @@ const initialValues: BirthFormValues = {
   hour: '4',
   unknownTime: false,
   gender: 'male',
+  province: '',
   city: '',
   longitude: '',
 };
@@ -78,14 +96,19 @@ export function BirthProfileForm({
         </div>
         <div>
           <label className="label">时辰</label>
-          <input
+          <select
             aria-label="时辰"
             disabled={values.unknownTime}
-            placeholder="0–11"
             className="mt-1.5"
             value={values.hour}
             onChange={event => update('hour', event.target.value)}
-          />
+          >
+            {SHICHEN_OPTIONS.map(o => (
+              <option key={o.value} value={String(o.value)}>
+                {o.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -101,13 +124,18 @@ export function BirthProfileForm({
 
       <div className="grid grid-cols-2 gap-2">
         <div>
+          <label className="label">省份</label>
+          <input aria-label="省份" placeholder="可选" className="mt-1.5" value={values.province} onChange={event => update('province', event.target.value)} />
+        </div>
+        <div>
           <label className="label">城市</label>
           <input aria-label="城市" placeholder="可选" className="mt-1.5" value={values.city} onChange={event => update('city', event.target.value)} />
         </div>
-        <div>
-          <label className="label">经度</label>
-          <input aria-label="经度" placeholder="可选" className="mt-1.5" value={values.longitude} onChange={event => update('longitude', event.target.value)} />
-        </div>
+      </div>
+
+      <div>
+        <label className="label">经度</label>
+        <input aria-label="经度" placeholder="可选（如 116.4）" className="mt-1.5" value={values.longitude} onChange={event => update('longitude', event.target.value)} />
       </div>
 
       <button className="btn btn-primary w-full tracking-[0.3em]" disabled={loading}>
