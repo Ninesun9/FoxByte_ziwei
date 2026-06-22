@@ -112,7 +112,7 @@ npm run build      # 生产构建
 - 仍待浏览器实测：`AiPanel` 切盘历史回显（`/api/ai/sessions`）只在接口层验证，未走真实浏览器回显。
 
 ### ❌ 尚未做 / 待修
-- **prompt 缺时辰（已知bug，低风险）**：`buildInterpretationPrompt` 基本信息段只列年-月-日，未列时辰；已知时辰的盘 AI 仍会答「时辰暂未提供」。修法约 2 行：`!chart.unknownTime` 时补一行时辰。
+- ~~**prompt 缺时辰**~~ ✅ 已修（2026-06-22）：`buildInterpretationPrompt` 基本信息段在 `!chart.unknownTime` 时补「出生时辰：X时」（`BRANCH_NAMES[birthInfo.hour]`）；`unknownTime` 盘仍不列时辰。`ai-prompt.test.ts` 已加正反断言守护（已知盘含「出生时辰：辰时」、不详盘不含「出生时辰」）。
 - 校准 Phase 4 打磨：历史回显、置信可视化、八字探针 v2 规则。
 - 项目 README
 - 真太阳时校正（相关类型本轮已**移除**，见 §6；若要做需重新引入并接通经度→时辰）
@@ -160,7 +160,7 @@ npm run build      # 生产构建
 
 ## 10. 建议的下一步优先级
 
-1. 修 prompt 缺时辰的小 bug（§5 ❌ 第一条，约 2 行）。
+1. ~~修 prompt 缺时辰的小 bug~~ ✅ 已完成（2026-06-22）。
 2. `POST /api/charts` 加限流；轮换曾明文传过的 DeepSeek/MiniMax key。
 3. 补 README；浏览器实测 `AiPanel` 历史回显。
 4. 校准 Phase 4 打磨；运势 K 线可加流年级别细分 / hover 自定义 tooltip。

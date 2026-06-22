@@ -79,6 +79,7 @@ export function buildInterpretationPrompt(
     '## 基本信息',
     `性别：${genderText}`,
     `公历生日：${birthInfo.year}-${birthInfo.month}-${birthInfo.day}`,
+    ...(chart.unknownTime ? [] : [`出生时辰：${BRANCH_NAMES[birthInfo.hour]}时`]),
     `五行局：${chart.wuxingJuName}`,
     `命宫：${summary.mingGongName}（主星：${summary.mingGongStars.join('、') || '空宫'}）`,
     `身宫：${summary.shenGongName}`,

@@ -14,6 +14,7 @@ describe('buildInterpretationPrompt', () => {
     expect(user).toContain('五行局');
     expect(user).toContain(summary.mingGongName);
     expect(user).toContain('十二宫主星');
+    expect(user).toContain('出生时辰：辰时'); // hour:4 -> 辰
   });
 
   it('focuses on a topic when provided', () => {
@@ -26,6 +27,7 @@ describe('buildInterpretationPrompt', () => {
     const unknown = generateChart({ year: 1990, month: 5, day: 12, hour: 0, gender: 'male', unknownTime: true });
     const { user } = buildInterpretationPrompt(unknown, buildChartSummary(unknown));
     expect(user).toContain('时辰不详');
+    expect(user).not.toContain('出生时辰'); // unknown time must not assert a 时辰
   });
 
   it('injects confirmed emphasis themes with an anti-fabrication guardrail', () => {
