@@ -114,7 +114,7 @@ npm run build      # 生产构建
 ### ❌ 尚未做 / 待修
 - ~~**prompt 缺时辰**~~ ✅ 已修（2026-06-22）：`buildInterpretationPrompt` 基本信息段在 `!chart.unknownTime` 时补「出生时辰：X时」（`BRANCH_NAMES[birthInfo.hour]`）；`unknownTime` 盘仍不列时辰。`ai-prompt.test.ts` 已加正反断言守护（已知盘含「出生时辰：辰时」、不详盘不含「出生时辰」）。
 - 校准 Phase 4 打磨：历史回显、置信可视化、八字探针 v2 规则。
-- 项目 README
+- ~~项目 README~~ ✅ 已补（2026-06-22，根目录 `README.md`）
 - 真太阳时校正（相关类型本轮已**移除**，见 §6；若要做需重新引入并接通经度→时辰）
 - 用户账户 / 支付 / 管理后台 / 营销页（spec 明确不在首发范围）
 
@@ -162,7 +162,7 @@ npm run build      # 生产构建
 
 1. ~~修 prompt 缺时辰的小 bug~~ ✅ 已完成（2026-06-22）。
 2. ~~`POST /api/charts` 加限流~~ ✅ 已完成（2026-06-22，含 calibration/start 与 ai/interpret）；~~轮换 key~~（用户明确不换）。
-3. 补 README；浏览器实测 `AiPanel` 历史回显。
+3. ~~补 README~~ ✅ 已完成（2026-06-22）；浏览器实测 `AiPanel` 历史回显（仍待做）。
 4. 校准 Phase 4 打磨；运势 K 线可加流年级别细分 / hover 自定义 tooltip。
 5. （可选）出生表单完善：时辰用"子/丑/寅…"下拉、采集 province；真太阳时校正。
 
