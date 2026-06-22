@@ -1,4 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
+import { loadEnvConfig } from '@next/env';
+
+// 让测试进程也读到 .env.local（DATABASE_URL）：history-echo 用例直接用 Prisma 预置会话。
+loadEnvConfig(process.cwd());
 
 /**
  * 端到端回归：覆盖"起盘 → 盘面 → 宫位详情 → 校准入口"主流程。

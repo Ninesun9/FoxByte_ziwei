@@ -109,7 +109,7 @@ npm run build      # 生产构建
 - `/api/ai/interpret` **落库**（`AiSession`/`AiMessage`）：真实 DeepSeek 调用产出流式解读，DB 落 user+assistant 两条消息、`X-Session-Id` 头正常。✅
 - **校准全链路**：emphasis（`confirmedThemes` 落 `resultJson`）、rectify（start→answer→ranking→adopt 新盘、session 置 `adopted`）。✅
 - **归属隔离**：他人 `clientId` 读盘/起校准均 404。✅
-- 仍待浏览器实测：`AiPanel` 切盘历史回显（`/api/ai/sessions`）只在接口层验证，未走真实浏览器回显。
+- ~~仍待浏览器实测：`AiPanel` 切盘历史回显~~ ✅ 已加 Playwright E2E（2026-06-22，`tests/e2e/ai-history.spec.ts`）：用 Prisma 预置一次 `AiSession`+`AiMessage`（带唯一标记正文），设 `localStorage` clientId 与命盘归属一致，导航到 `/charts/[id]` 断言面板回显该标记；**不**触发真实 AI。`playwright.config.ts` 经 `@next/env` 的 `loadEnvConfig` 让测试进程也读到 `DATABASE_URL`。
 
 ### ❌ 尚未做 / 待修
 - ~~**prompt 缺时辰**~~ ✅ 已修（2026-06-22）：`buildInterpretationPrompt` 基本信息段在 `!chart.unknownTime` 时补「出生时辰：X时」（`BRANCH_NAMES[birthInfo.hour]`）；`unknownTime` 盘仍不列时辰。`ai-prompt.test.ts` 已加正反断言守护（已知盘含「出生时辰：辰时」、不详盘不含「出生时辰」）。
@@ -148,7 +148,7 @@ npm run build      # 生产构建
 - `bazi-engine.test.ts` / `calibration-probes.test.ts` / `calibration-scoring.test.ts` — 校准三件套
 - `fortune.test.ts` — 运势 OHLC 边界 / 当前大限标记 / 确定性
 
-`tests/e2e/`：`workspace.spec.ts`（主流程回归）+ `global-setup.ts`（预热）。
+`tests/e2e/`：`workspace.spec.ts`（主流程回归）+ `ai-history.spec.ts`（AiPanel 切盘历史回显，Prisma 预置会话、不调真实 AI）+ `global-setup.ts`（预热）。
 
 跑：`npm run test`（单测 42 例）/ `npm run test:e2e`（需 `DATABASE_URL`）。
 
@@ -162,7 +162,7 @@ npm run build      # 生产构建
 
 1. ~~修 prompt 缺时辰的小 bug~~ ✅ 已完成（2026-06-22）。
 2. ~~`POST /api/charts` 加限流~~ ✅ 已完成（2026-06-22，含 calibration/start 与 ai/interpret）；~~轮换 key~~（用户明确不换）。
-3. ~~补 README~~ ✅ 已完成（2026-06-22）；浏览器实测 `AiPanel` 历史回显（仍待做）。
+3. ~~补 README~~ ✅ 已完成（2026-06-22）；~~浏览器实测 `AiPanel` 历史回显~~ ✅ 已加 E2E（2026-06-22）。
 4. 校准 Phase 4 打磨；运势 K 线可加流年级别细分 / hover 自定义 tooltip。
 5. （可选）出生表单完善：时辰用"子/丑/寅…"下拉、采集 province；真太阳时校正。
 
