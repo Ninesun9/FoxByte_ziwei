@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { writeApiLog } from '@/lib/api/logging';
+import { checkRateLimit, rateLimitKey } from '@/lib/api/rate-limit';
 import { resolveProvider } from '@/lib/ai/providers';
 import { buildInterpretationPrompt } from '@/lib/ai/prompt';
 import { createThinkFilter, streamChatCompletion, type TokenUsage } from '@/lib/ai/stream';
@@ -27,6 +28,16 @@ export async function POST(request: Request) {
   if (!clientId || clientId.length < 8) return jsonError('clientId is required', 400);
   if (!chartRecordId) return jsonError('chartRecordId is required', 400);
   if (!model) return jsonError('model is required', 400);
+
+  // AI 解读走外部计费接口，限更紧：每 IP+clientId 每分钟 6 次。
+  const rate = checkRateLimit(rateLimitKey('/api/ai/interpret', request, clientId), { limit: 6, windowMs: 60_000 });
+  if (!rate.allowed) {
+    await writeApiLog({ route: '/api/ai/interpret', method: 'POST', statusCode: 429, durationMs: Date.now() - startedAt, errorSummary: 'rate limited' });
+    return new Response(JSON.stringify({ error: '解读请求过于频繁，请稍后再试' }), {
+      status: 429,
+      headers: { 'Content-Type': 'application/json', 'Retry-After': String(rate.retryAfterSec) },
+    });
+  }
 
   // 解析 provider（未配置/未知模型直接拒绝，不进入流式）
   let provider;

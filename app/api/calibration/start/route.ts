@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { writeApiLog } from '@/lib/api/logging';
+import { checkRateLimit, rateLimitKey } from '@/lib/api/rate-limit';
 import { buildBaziChart } from '@/lib/bazi/engine';
 import { buildProbes } from '@/lib/calibration/probes';
 import { buildRectifyProbes } from '@/lib/calibration/rectify';
@@ -20,6 +21,12 @@ export async function POST(request: Request) {
     if (!clientId || clientId.length < 8) return err('clientId is required', 400);
     if (!chartRecordId) return err('chartRecordId is required', 400);
     if (mode !== 'rectify' && mode !== 'emphasis') return err('mode must be rectify or emphasis', 400);
+
+    const limit = checkRateLimit(rateLimitKey('/api/calibration/start', request, clientId), { limit: 20, windowMs: 60_000 });
+    if (!limit.allowed) {
+      await writeApiLog({ route: '/api/calibration/start', method: 'POST', statusCode: 429, durationMs: Date.now() - startedAt, errorSummary: 'rate limited' });
+      return NextResponse.json({ error: '请求过于频繁，请稍后再试' }, { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } });
+    }
 
     const record = await prisma.chartRecord.findFirst({ where: { id: chartRecordId, clientId } });
     if (!record) return err('Chart not found', 404);
