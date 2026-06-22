@@ -44,7 +44,20 @@ export async function POST(request: Request) {
   const summary =
     (record.summaryJson as unknown as ChartSummary | null) ?? buildChartSummary(chart);
   const cleanTopic = topic?.trim() || undefined;
-  const { system, user } = buildInterpretationPrompt(chart, summary, cleanTopic);
+
+  // 软侧重：若用户做过主题校准（emphasis），取最近一次已确认的主题注入解读 prompt。
+  const emphasisSession = await prisma.calibrationSession.findFirst({
+    where: { chartRecordId, mode: 'emphasis', status: 'answered' },
+    orderBy: { updatedAt: 'desc' },
+    select: { resultJson: true },
+  });
+  const confirmedThemes = Array.isArray(
+    (emphasisSession?.resultJson as { confirmedThemes?: unknown } | null)?.confirmedThemes,
+  )
+    ? ((emphasisSession!.resultJson as { confirmedThemes: string[] }).confirmedThemes)
+    : undefined;
+
+  const { system, user } = buildInterpretationPrompt(chart, summary, cleanTopic, confirmedThemes);
 
   // 建会话 + 落用户消息
   const session = await prisma.aiSession.create({

@@ -27,6 +27,24 @@ describe('buildInterpretationPrompt', () => {
     const { user } = buildInterpretationPrompt(unknown, buildChartSummary(unknown));
     expect(user).toContain('时辰不详');
   });
+
+  it('injects confirmed emphasis themes with an anti-fabrication guardrail', () => {
+    const { user } = buildInterpretationPrompt(chart, summary, undefined, ['career', 'relationship']);
+    expect(user).toContain('已确认侧重主题');
+    expect(user).toContain('事业');
+    expect(user).toContain('感情'); // THEME_LABEL.relationship
+    expect(user).toContain('严禁据此编造');
+  });
+
+  it('omits the emphasis section when no themes are confirmed', () => {
+    expect(buildInterpretationPrompt(chart, summary, undefined, []).user).not.toContain('已确认侧重主题');
+    expect(buildInterpretationPrompt(chart, summary).user).not.toContain('已确认侧重主题');
+  });
+
+  it('ignores unknown theme keys without emitting an empty section', () => {
+    const { user } = buildInterpretationPrompt(chart, summary, undefined, ['not-a-theme']);
+    expect(user).not.toContain('已确认侧重主题');
+  });
 });
 
 describe('parseSseData', () => {

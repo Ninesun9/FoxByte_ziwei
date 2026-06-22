@@ -6,6 +6,7 @@
 
 import type { ZiweiChart } from '@/lib/ziwei/types';
 import type { ChartSummary } from '@/lib/charts/summary';
+import { THEME_LABEL, type ProbeTheme } from '@/lib/calibration/probes';
 
 const BRANCH_NAMES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
 
@@ -42,10 +43,27 @@ function describePatterns(chart: ZiweiChart): string {
     .join('\n');
 }
 
+/**
+ * 已确认侧重主题 → 受护栏约束的 prompt 段落。
+ * 仅在用户经 emphasis 校准、用可证伪的过往真实事件确认主题后注入。
+ */
+function describeEmphasis(themes: string[]): string {
+  const labels = [
+    ...new Set(themes.map(t => THEME_LABEL[t as ProbeTheme]).filter((l): l is string => Boolean(l))),
+  ];
+  if (!labels.length) return '';
+  return [
+    '## 已确认侧重主题（来自用户校准）',
+    `用户已用过往真实事件确认以下方面确有显著经历：${labels.join('、')}。`,
+    '解读时可适当加重这些方面的篇幅与具体度，但严禁据此编造盘中不存在的星曜或用户未提供的事实。',
+  ].join('\n');
+}
+
 export function buildInterpretationPrompt(
   chart: ZiweiChart,
   summary: ChartSummary,
   topic?: string,
+  confirmedThemes?: string[],
 ): { system: string; user: string } {
   const { birthInfo } = chart;
   const genderText = birthInfo.gender === 'male' ? '男' : '女';
@@ -53,6 +71,7 @@ export function buildInterpretationPrompt(
   const timeCaveat = chart.unknownTime
     ? '【注意】时辰不详，已按子时排盘，命宫/身宫及时柱相关结论不可靠，请在解读中说明。'
     : '';
+  const emphasis = confirmedThemes?.length ? describeEmphasis(confirmedThemes) : '';
 
   const user = [
     '请基于以下命盘进行解读。',
@@ -73,6 +92,7 @@ export function buildInterpretationPrompt(
     '## 识别格局',
     describePatterns(chart),
     '',
+    ...(emphasis ? [emphasis, ''] : []),
     topic
       ? `## 用户重点关注\n${topic}\n\n请围绕该问题给出针对性解读，同时简要交代整体格局背景。`
       : '## 解读要求\n请给出整体性命盘解读：性格特质、事业财运倾向、当前大限要点、需注意事项。',

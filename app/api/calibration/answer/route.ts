@@ -75,7 +75,10 @@ export async function POST(request: Request) {
           .map(a => probeById.get(a.probeId)!.theme),
       ),
     ];
-    await prisma.calibrationSession.update({ where: { id: sessionId }, data: { status: 'answered' } });
+    await prisma.calibrationSession.update({
+      where: { id: sessionId },
+      data: { status: 'answered', resultJson: toJson({ confirmedThemes }) },
+    });
     await writeApiLog({ route: '/api/calibration/answer', method: 'POST', statusCode: 200, durationMs: Date.now() - startedAt });
     return NextResponse.json({ mode: 'emphasis', confirmedThemes, probes: reveal });
   } catch (error) {
