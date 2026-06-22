@@ -8,22 +8,23 @@ datasource db {
 }
 
 model ChartRecord {
-  id          String      @id @default(cuid())
-  clientId    String
-  name        String?
-  gender      String
-  year        Int
-  month       Int
-  day         Int
-  hour        Int
-  unknownTime Boolean     @default(false)
-  province    String?
-  city        String?
-  longitude   Float?
-  chartJson   Json
-  summaryJson Json?
-  createdAt   DateTime    @default(now())
-  aiSessions  AiSession[]
+  id                  String               @id @default(cuid())
+  clientId            String
+  name                String?
+  gender              String
+  year                Int
+  month               Int
+  day                 Int
+  hour                Int
+  unknownTime         Boolean              @default(false)
+  province            String?
+  city                String?
+  longitude           Float?
+  chartJson           Json
+  summaryJson         Json?
+  createdAt           DateTime             @default(now())
+  aiSessions          AiSession[]
+  calibrationSessions CalibrationSession[]
 
   @@index([clientId, createdAt])
 }
@@ -64,4 +65,44 @@ model ApiLog {
   createdAt    DateTime @default(now())
 
   @@index([route, createdAt])
+}
+
+model CalibrationSession {
+  id            String             @id @default(cuid())
+  chartRecordId String
+  chartRecord   ChartRecord        @relation(fields: [chartRecordId], references: [id], onDelete: Cascade)
+  mode          String // rectify | emphasis
+  status        String             @default("open") // open | answered | adopted | closed
+  resultJson    Json? // rectify 的排名与置信
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  probes        CalibrationProbe[]
+
+  @@index([chartRecordId, createdAt])
+}
+
+model CalibrationProbe {
+  id        String             @id @default(cuid())
+  sessionId String
+  session   CalibrationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  year      Int
+  age       Int
+  theme     String
+  polarity  String
+  source    String
+  question  String
+  rationale String
+  answer    CalibrationAnswer?
+  createdAt DateTime           @default(now())
+
+  @@index([sessionId])
+}
+
+model CalibrationAnswer {
+  id        String           @id @default(cuid())
+  probeId   String           @unique
+  probe     CalibrationProbe @relation(fields: [probeId], references: [id], onDelete: Cascade)
+  response  String // hit | miss | partial | unknown
+  note      String?
+  createdAt DateTime         @default(now())
 }

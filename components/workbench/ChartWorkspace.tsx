@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ChartBoard } from '@/components/chart/ChartBoard';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { AiPanel } from '@/components/inspector/AiPanel';
+import { CalibrationPanel } from '@/components/calibration/CalibrationPanel';
 import { BirthProfileForm, type BirthFormValues } from '@/components/workbench/BirthProfileForm';
 import { RecentCharts, type RecentChartRow } from '@/components/workbench/RecentCharts';
 import { getClientId } from '@/lib/client-id';
@@ -89,6 +90,17 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
     }
   }
 
+  const handleAdopted = useCallback(
+    (adoptedChartId: string, adoptedChart: ZiweiChart) => {
+      setChart(adoptedChart);
+      setChartId(adoptedChartId);
+      setSelectedPalace(null);
+      void refreshRecent(clientId);
+      window.history.replaceState(null, '', `/charts/${adoptedChartId}`);
+    },
+    [clientId, refreshRecent],
+  );
+
   return (
     <main className="min-h-screen px-4 py-4 lg:px-6">
       <div className="mx-auto grid max-w-[1600px] gap-4 lg:grid-cols-[300px_minmax(720px,1fr)_340px]">
@@ -119,6 +131,14 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
 
         <aside className="space-y-4">
           <InspectorPanel palace={selectedPalace} />
+          {chart && chartId && (
+            <CalibrationPanel
+              chartRecordId={chartId}
+              clientId={clientId}
+              unknownTime={chart.unknownTime}
+              onAdopted={handleAdopted}
+            />
+          )}
           <AiPanel chartRecordId={chartId} clientId={clientId} />
         </aside>
       </div>

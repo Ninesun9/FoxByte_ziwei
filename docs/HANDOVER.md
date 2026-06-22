@@ -1,6 +1,6 @@
 # Bazi Workbench 交接文档
 
-> 最后更新：2026-06-19 · 对应提交 `6471566`（分支 `bazi-workbench-implementation`）
+> 最后更新：2026-06-22 · 分支 `bazi-workbench-implementation`（新增校准环节 Phase 1–2）
 
 ## 1. 这是什么
 
@@ -90,14 +90,21 @@ npm run build      # 生产构建
 - 起盘 / 存库 / 最近列表 / 详情（计划 Task 1–5）
 - 三栏工作台 UI、十二宫盘面、宫位 inspector
 - **AI 双模型流式解读**（计划 Task 6–7）：provider 注册、受约束 prompt、SSE 流式、推理模型 `<think>` 过滤、按会话落库
-- 单测 20 个全绿；`tsc --noEmit` 通过
+- 单测 36 个全绿；`tsc --noEmit`、`npm run build` 均通过
 - AI 网关已**对接真实 API 实测**：DeepSeek 与 MiniMax M3 均能产出引用真实盘面、无幻觉的解读
+- **校准环节（Calibration）Phase 1–2**（设计见 `docs/superpowers/specs/2026-06-19-calibration-design.md`）：
+  - Phase 1：八字引擎 `lib/bazi/engine.ts`（lunar-javascript 四柱/大运/流年）+ 探针生成 `lib/calibration/probes.ts`，纯函数 + 单测
+  - Phase 2：时辰反推闭环——`lib/calibration/{scoring,rectify,service}.ts`、四个 `/api/calibration/*` 路由、`CalibrationPanel`/`ProbeQuestion`/`RectifyResult` 组件、Prisma 三张表（`CalibrationSession`/`CalibrationProbe`/`CalibrationAnswer`）+ migration
+  - **已接入工作台**：`ChartWorkspace` 右栏在有命盘时渲染 `CalibrationPanel`；`unknownTime` 盘默认引导时辰校准，已知时辰盘可选主题校准；采用某时辰经 `onAdopted` 新建命盘并切换
 
 ### ⚠️ 已实现但未端到端验证
 - `/api/ai/interpret` 的**落库环节**（`AiSession`/`AiMessage`）：本机未起 Postgres，仅 typecheck 通过；接上 `DATABASE_URL` 后需手测一遍。
 - `AiPanel` 的历史回显（切盘时拉 `/api/ai/sessions` 显示上次解读）同上，未在浏览器实测。
 
 ### ❌ 尚未做（计划 Task 8 及其它）
+- **校准 Phase 3（已知时辰软侧重的 prompt 注入）**：`/api/calibration/answer` 已返回 `confirmedThemes`、`CalibrationPanel` 也展示，但**尚未把已确认主题注入 `lib/ai/prompt.ts` 的解读 prompt**——目前 emphasis 模式只展示确认结果，未真正影响解读。下一步：在 emphasis 会话落库确认主题，`/api/ai/interpret` 读取后经 `buildInterpretationPrompt` 注入高权重段落（带"不得据此编造"护栏）。
+- 校准 Phase 4 打磨：历史回显、置信可视化、八字探针 v2 规则。
+- 校准**未接真实 Postgres 端到端实测**（同 AI 落库，仅 typecheck/build/单测通过）。
 - Playwright E2E（`vitest.config` 在、`playwright` 依赖在，但无 e2e 用例、无 `playwright.config`）
 - 项目 README
 - 真太阳时校正（相关类型本轮已**移除**，见 §6；若要做需重新引入并接通经度→时辰）
@@ -139,7 +146,8 @@ npm run build      # 生产构建
 
 ## 10. 建议的下一步优先级
 
-1. 接上真实 Postgres，手测 `/api/ai/interpret` 落库 + `AiPanel` 历史回显。
+1. 接上真实 Postgres，手测 `/api/ai/interpret` 落库 + `AiPanel` 历史回显 + **校准全链路（start→answer→adopt）**。
+1.5. 完成校准 Phase 3：把 emphasis 确认主题注入解读 prompt（见 §5「尚未做」）。
 2. 补 README + Playwright E2E（计划 Task 8），把"起盘→解读"主流程纳入回归。
 3. `POST /api/charts` 加限流。
 4. （可选）出生表单完善：时辰用"子/丑/寅…"下拉、采集 province；若要真太阳时，重新引入经度→时辰校正。
