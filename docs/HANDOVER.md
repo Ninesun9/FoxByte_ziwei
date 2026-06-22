@@ -156,7 +156,7 @@ npm run build      # 生产构建
 
 - **密钥**：曾在协作过程中明文传递的 DeepSeek / MiniMax key 建议轮换。生产环境用平台 secret 注入，勿落仓库。
 - ~~**无限建盘**~~ ✅ 已加内存级限流（2026-06-22）：`lib/api/rate-limit.ts`（固定窗口，key=路由+IP+clientId），接入三条写/计费路由——`POST /api/charts`（10/分）、`/api/calibration/start`（20/分）、`/api/ai/interpret`（6/分，外部计费故最紧），超限返回 429 + `Retry-After`。**单实例内存态**，多实例部署需换共享存储（Redis）。`rate-limit.test.ts` 覆盖窗口/重置/分键/IP 解析。
-- `recent` 接口取了 `summaryJson` 但前端 `RecentChartRow` 类型未用 → 可清理以省传输（见复审遗留小项）。
+- ~~`recent` 接口取了 `summaryJson` 但前端未用~~ ✅ 已清理（2026-06-22）：`select` 仅留 `RecentChartRow` 实际渲染字段（去掉 `summaryJson`/`unknownTime`/`createdAt`，`orderBy` 不受影响）。
 
 ## 10. 建议的下一步优先级
 

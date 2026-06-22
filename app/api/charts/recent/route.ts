@@ -12,6 +12,7 @@ export async function GET(request: Request) {
     where: { clientId },
     orderBy: { createdAt: 'desc' },
     take: 20,
+    // 仅取前端 RecentChartRow 实际渲染的字段；summaryJson 较大且未用，不再随列表传输。
     select: {
       id: true,
       name: true,
@@ -20,10 +21,7 @@ export async function GET(request: Request) {
       month: true,
       day: true,
       hour: true,
-      unknownTime: true,
       city: true,
-      summaryJson: true,
-      createdAt: true,
     },
   });
 
