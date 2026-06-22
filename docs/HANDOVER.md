@@ -90,7 +90,8 @@ npm run build      # 生产构建
 - 起盘 / 存库 / 最近列表 / 详情（计划 Task 1–5）
 - 三栏工作台 UI、十二宫盘面、宫位 inspector
 - **AI 双模型流式解读**（计划 Task 6–7）：provider 注册、受约束 prompt、SSE 流式、推理模型 `<think>` 过滤、按会话落库
-- 单测 36 个全绿；`tsc --noEmit`、`npm run build` 均通过
+- 单测 39 个全绿；`tsc --noEmit`、`npm run build` 均通过
+- **Playwright E2E 主流程回归**（`npm run test:e2e`）：`playwright.config.ts` + `tests/e2e/workspace.spec.ts` 覆盖「起盘→盘面→宫位详情→校准入口」及「时辰不详→引导时辰校准」两条路径；`tests/e2e/global-setup.ts` 预热 dev 路由编译避免首跑超时。**不**触发真实 AI 调用（外部/计费/不稳定，仅断言面板渲染）。需 `DATABASE_URL` 可用（POST /api/charts 写库）
 - AI 网关已**对接真实 API 实测**：DeepSeek 与 MiniMax M3 均能产出引用真实盘面、无幻觉的解读
 - **校准环节（Calibration）Phase 1–2**（设计见 `docs/superpowers/specs/2026-06-19-calibration-design.md`）：
   - Phase 1：八字引擎 `lib/bazi/engine.ts`（lunar-javascript 四柱/大运/流年）+ 探针生成 `lib/calibration/probes.ts`，纯函数 + 单测
@@ -104,8 +105,6 @@ npm run build      # 生产构建
 
 ### ❌ 尚未做（计划 Task 8 及其它）
 - 校准 Phase 4 打磨：历史回显、置信可视化、八字探针 v2 规则。
-- 校准**未接真实 Postgres 端到端实测**（同 AI 落库，仅 typecheck/build/单测通过）。
-- Playwright E2E（`vitest.config` 在、`playwright` 依赖在，但无 e2e 用例、无 `playwright.config`）
 - 项目 README
 - 真太阳时校正（相关类型本轮已**移除**，见 §6；若要做需重新引入并接通经度→时辰）
 - 用户账户 / 支付 / 管理后台 / 营销页（spec 明确不在首发范围）
