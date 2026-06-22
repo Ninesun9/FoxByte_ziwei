@@ -13,10 +13,10 @@
 ## 2. 技术栈
 
 - **Next.js 15（App Router）** + React 19 + TypeScript
-- **Tailwind CSS 3**
+- **Tailwind CSS 3** —— 「数据终端 / 科技感」深色主题（见 §11）；图表为零依赖手写 SVG，不引图表库
 - **Prisma 6 + PostgreSQL**（持久化命盘、AI 会话、API 日志）
 - **iztro**（排盘核心，项目不自己造排盘轮子）+ **lunar-javascript**（农历）
-- **Vitest**（单测）/ Playwright（计划中，尚未落地）
+- **Vitest**（单测，42 例）/ **Playwright**（E2E 主流程回归，`npm run test:e2e`）
 - AI：**OpenAI 兼容**的多 provider 网关（当前接入 DeepSeek、MiniMax M3）
 
 ## 3. 目录结构（关键部分）
@@ -36,10 +36,14 @@ app/
 components/
   chart/ChartBoard.tsx     # 十二宫盘面（★按地支定位，见 §6）
   chart/PalaceTile.tsx
+  chart/FortuneChart.tsx   # 运势「大限K线」手写 SVG 蜡烛图（借鉴人生K线，见 §12）
   inspector/InspectorPanel.tsx
   inspector/AiPanel.tsx    # AI 解读面板（模型下拉/流式/历史回显）
+  calibration/             # CalibrationPanel / ProbeQuestion / RectifyResult
+  ui/icons.tsx             # HUD 线性图标集（面板标题/指标用）
   workbench/               # BirthProfileForm / ChartWorkspace / RecentCharts
 lib/
+  charts/fortune.ts        # buildFortuneSeries()：大限→运势指数 OHLC（纯函数，可单测）
   ziwei/
     algorithm.ts           # generateChart()：调 iztro 组盘 + 填 patterns/timeSource
     patterns.ts            # detectPatterns()：格局识别（被 algorithm 调用）
@@ -88,9 +92,10 @@ npm run build      # 生产构建
 
 ### ✅ 已完成并验证
 - 起盘 / 存库 / 最近列表 / 详情（计划 Task 1–5）
-- 三栏工作台 UI、十二宫盘面、宫位 inspector
+- **「科技感」工作台 UI 重做**（见 §11）：两栏布局（左侧栏排盘+档案、主区盘面+K线+结果），**结果不再置于最右栏**；十二宫盘面、宫位 inspector、HUD 图标集
+- **运势「大限K线」图表**（见 §12）：`lib/charts/fortune.ts` + `components/chart/FortuneChart.tsx`，借鉴人生K线（curionox/lifekline）
 - **AI 双模型流式解读**（计划 Task 6–7）：provider 注册、受约束 prompt、SSE 流式、推理模型 `<think>` 过滤、按会话落库
-- 单测 39 个全绿；`tsc --noEmit`、`npm run build` 均通过
+- 单测 42 个全绿；`tsc --noEmit`、`npm run build` 均通过
 - **Playwright E2E 主流程回归**（`npm run test:e2e`）：`playwright.config.ts` + `tests/e2e/workspace.spec.ts` 覆盖「起盘→盘面→宫位详情→校准入口」及「时辰不详→引导时辰校准」两条路径；`tests/e2e/global-setup.ts` 预热 dev 路由编译避免首跑超时。**不**触发真实 AI 调用（外部/计费/不稳定，仅断言面板渲染）。需 `DATABASE_URL` 可用（POST /api/charts 写库）
 - AI 网关已**对接真实 API 实测**：DeepSeek 与 MiniMax M3 均能产出引用真实盘面、无幻觉的解读
 - **校准环节（Calibration）Phase 1–2**（设计见 `docs/superpowers/specs/2026-06-19-calibration-design.md`）：
@@ -99,11 +104,15 @@ npm run build      # 生产构建
   - **已接入工作台**：`ChartWorkspace` 右栏在有命盘时渲染 `CalibrationPanel`；`unknownTime` 盘默认引导时辰校准，已知时辰盘可选主题校准；采用某时辰经 `onAdopted` 新建命盘并切换
   - Phase 3：emphasis 确认主题已**真正注入解读**——`/api/calibration/answer` 把 `confirmedThemes` 存进 `CalibrationSession.resultJson`，`/api/ai/interpret` 取该命盘最近一次已答 emphasis 会话的主题，经 `buildInterpretationPrompt(...，confirmedThemes)` 注入「已确认侧重主题」段落（带"严禁据此编造"护栏）。属**用户主动校准后才生效的 opt-in 软侧重**，未校准则无此段。
 
-### ⚠️ 已实现但未端到端验证
-- `/api/ai/interpret` 的**落库环节**（`AiSession`/`AiMessage`）：本机未起 Postgres，仅 typecheck 通过；接上 `DATABASE_URL` 后需手测一遍。
-- `AiPanel` 的历史回显（切盘时拉 `/api/ai/sessions` 显示上次解读）同上，未在浏览器实测。
+### ⚠️ 已实现并已用真实 Postgres 手测
+> 本轮用 docker `postgres:16` 跑通整链路（迁移→起盘→校准→解读→隔离）：
+- `/api/ai/interpret` **落库**（`AiSession`/`AiMessage`）：真实 DeepSeek 调用产出流式解读，DB 落 user+assistant 两条消息、`X-Session-Id` 头正常。✅
+- **校准全链路**：emphasis（`confirmedThemes` 落 `resultJson`）、rectify（start→answer→ranking→adopt 新盘、session 置 `adopted`）。✅
+- **归属隔离**：他人 `clientId` 读盘/起校准均 404。✅
+- 仍待浏览器实测：`AiPanel` 切盘历史回显（`/api/ai/sessions`）只在接口层验证，未走真实浏览器回显。
 
-### ❌ 尚未做（计划 Task 8 及其它）
+### ❌ 尚未做 / 待修
+- **prompt 缺时辰（已知bug，低风险）**：`buildInterpretationPrompt` 基本信息段只列年-月-日，未列时辰；已知时辰的盘 AI 仍会答「时辰暂未提供」。修法约 2 行：`!chart.unknownTime` 时补一行时辰。
 - 校准 Phase 4 打磨：历史回显、置信可视化、八字探针 v2 规则。
 - 项目 README
 - 真太阳时校正（相关类型本轮已**移除**，见 §6；若要做需重新引入并接通经度→时辰）
@@ -118,6 +127,8 @@ npm run build      # 生产构建
 5. **AI provider 抽象**：新增模型 = 在 `lib/ai/providers.ts` 的 `PROVIDER_DEFS` 加一项 + 配 `<PREFIX>_API_KEY`，无需改路由/前端。凭证只在服务端用，前端只经 `/api/ai/models` 拿 `{id,label}`。
 6. **推理模型 token 预算**：MiniMax M3 会把数千 token 花在 `<think>` 推理上。`maxTokens` 是 **per-provider** 的（M3 默认 6000），不要用一个全局小值压低，否则答案会被截断成空白。`<think>` 段由 `createThinkFilter()` 流式安全剔除（支持标签跨 chunk 切断）。
 7. **匿名归属**：没有账户系统，靠浏览器 `clientId`（localStorage）。所有读取命盘的接口都按 `clientId` 校验归属。
+8. **设计系统集中在 CSS 变量**：主题色板/字体/组件类（`.panel`/`.btn`/`.chip`/`.panel-head` 等）全在 `app/globals.css` + `tailwind.config.ts`。改风格优先调 CSS 变量与这些类，别在各组件里散落硬编码颜色（旧版散落 `bg-white`/`amber-50` 已清掉）。详见 §11。
+9. **图表零依赖**：运势 K 线是手写 SVG（`FortuneChart.tsx`），未引 recharts 等库。新图表沿用此法（可控、无 SSR 风险）。
 
 ## 7. 数据模型（`prisma/schema.prisma`）
 
@@ -134,8 +145,12 @@ npm run build      # 生产构建
 - `chart-summary.test.ts` — 摘要抽取
 - `ai-prompt.test.ts` — prompt 构造 + SSE 解析 + `<think>` 过滤（含跨 chunk）
 - `ai-providers.test.ts` — provider 注册表（仅列已配 key 的、env override、未配置抛错）
+- `bazi-engine.test.ts` / `calibration-probes.test.ts` / `calibration-scoring.test.ts` — 校准三件套
+- `fortune.test.ts` — 运势 OHLC 边界 / 当前大限标记 / 确定性
 
-跑：`npm run test`。
+`tests/e2e/`：`workspace.spec.ts`（主流程回归）+ `global-setup.ts`（预热）。
+
+跑：`npm run test`（单测 42 例）/ `npm run test:e2e`（需 `DATABASE_URL`）。
 
 ## 9. 安全与运维提醒
 
@@ -145,7 +160,28 @@ npm run build      # 生产构建
 
 ## 10. 建议的下一步优先级
 
-1. 接上真实 Postgres，手测 `/api/ai/interpret` 落库 + `AiPanel` 历史回显 + **校准全链路（start→answer→adopt，含 emphasis 主题注入解读）**。
-2. 补 README + Playwright E2E（计划 Task 8），把"起盘→解读"主流程纳入回归。
-3. `POST /api/charts` 加限流。
-4. （可选）出生表单完善：时辰用"子/丑/寅…"下拉、采集 province；若要真太阳时，重新引入经度→时辰校正。
+1. 修 prompt 缺时辰的小 bug（§5 ❌ 第一条，约 2 行）。
+2. `POST /api/charts` 加限流；轮换曾明文传过的 DeepSeek/MiniMax key。
+3. 补 README；浏览器实测 `AiPanel` 历史回显。
+4. 校准 Phase 4 打磨；运势 K 线可加流年级别细分 / hover 自定义 tooltip。
+5. （可选）出生表单完善：时辰用"子/丑/寅…"下拉、采集 province；真太阳时校正。
+
+> 已完成：真实 Postgres 手测全链路（原 1）、Playwright E2E 主流程回归（原 2）。
+
+## 11. UI / 设计系统（科技感 · 数据终端）
+
+- **定位**：借「人生K线」的金融/交易看板气质，做成深色数据终端风（HUD/网格/辉光/玻璃拟态），而非古典命书风。
+- **色板（CSS 变量，`app/globals.css`）**：底色近黑藏蓝 `--bg`；主强调电青 `--accent`(#34e4cf)；次强调琥珀 `--amber`；涨跌用 `--up`(绿)/`--down`(红)，K 线即用此二色。`--gold`/`--gold-bright` 为兼容旧类的别名，已指向琥珀系。
+- **字体**：中文 `Noto Sans SC`；拉丁/标题 `Chakra Petch`（`.font-display`）；数字 `JetBrains Mono`（`.tnum` 等宽）。均经 Google Fonts `@import` 加载（需外网）。
+- **组件类**：`.panel`（玻璃面板+HUD 角标）、`.panel-head`（青色全大写小标题，子 `svg` 为图标）、`.btn`/`.btn-primary`/`.btn-ghost`、`.chip`/`.chip-sihua`、`.label`、`.hairline`、`.rise`（入场动画）。
+- **图标**：`components/ui/icons.tsx` 线性 SVG 集（罗盘/档案/网格/蜡烛/火花/靶心/钟），用于面板标题。
+- **布局**：`ChartWorkspace` 两栏 `[300px | 1fr]`。左：排盘表单 + 命盘档案。主区自上而下：盘面(+宫位详情，xl 起并排)、运势 K 线、结果区（AI 解读 + 校准，xl 起两列）。**刻意不再有最右侧结果栏**（按需求调整）。
+- ⚠️ E2E 依赖的文案/角色务必保留：按钮"起盘"（精确）、"开始时辰校准"、含"主题校准"的按钮；文本"暂无命盘""命盘"(精确)"当前年龄""地支序号"；标题角色"AI 解读"；以及各 `aria-label`（年份/月份/日期/时辰/城市/经度/模型/关注问题/补充说明）。改 UI 别动这些。
+
+## 12. 运势「大限K线」（借鉴 curionox/lifekline）
+
+- **思路**：把人生运势画成股票 K 线——本项目按**大限**（10 年一步）聚合成蜡烛。
+- **打分（`lib/charts/fortune.ts`，纯函数）**：每步大限取其宫位（含对宫 0.4 权，三方四正的简化）的星曜打分——吉星/主星庙陷/煞星/四化（禄权科+、忌-），原始分经 `toIndex` 映射到 0–100 运势指数。`open=上一根 close`，`high/low` 由煞忌不稳定度派生，`up=close≥open`。
+- **诚实口径**：这是**透明加权的盘面强弱推演，非命运预测**，UI 已标注（与校准设计 §10 心理学护栏一致）。不要把它包装成"科学算命"。
+- **渲染（`components/chart/FortuneChart.tsx`）**：零依赖手写 SVG，含网格/面积渐变/辉光主线/蜡烛/当前大限高亮/坐标。点击蜡烛 → `onSelectBranch` 定位对应宫位（与盘面、inspector 联动）。
+- **数据来源约束**：仅用现有 `ZiweiChart.daXians` + `palaces.stars`，未引流年；如要更细可加流年但需评估口径。

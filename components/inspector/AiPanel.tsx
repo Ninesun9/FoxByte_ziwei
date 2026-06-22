@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { IconSpark } from '@/components/ui/icons';
 
 interface ModelOption {
   id: string;
@@ -87,21 +88,15 @@ export function AiPanel({ chartRecordId, clientId }: { chartRecordId: string; cl
   const noModels = models.length === 0;
 
   return (
-    <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-4">
-      <h2 className="text-sm font-semibold">AI 解读</h2>
+    <section className="panel">
+      <h2 className="panel-head"><IconSpark />AI 解读</h2>
 
       {noModels ? (
-        <p className="mt-2 text-sm text-muted">未配置 AI 模型（请在服务端设置对应 API Key）。</p>
+        <p className="mt-3 text-sm text-muted">未配置 AI 模型（请在服务端设置对应 API Key）。</p>
       ) : (
         <div className="mt-3 space-y-2">
           <div className="grid grid-cols-2 gap-2">
-            <select
-              aria-label="模型"
-              className="rounded-md border border-[var(--line)] px-2 py-2 text-sm"
-              value={model}
-              onChange={e => setModel(e.target.value)}
-              disabled={streaming}
-            >
+            <select aria-label="模型" value={model} onChange={e => setModel(e.target.value)} disabled={streaming}>
               {models.map(m => (
                 <option key={m.id} value={m.id}>
                   {m.label}
@@ -109,15 +104,11 @@ export function AiPanel({ chartRecordId, clientId }: { chartRecordId: string; cl
               ))}
             </select>
             {streaming ? (
-              <button onClick={stop} className="rounded-md border border-[var(--line)] px-3 py-2 text-sm">
+              <button onClick={stop} className="btn btn-ghost">
                 停止
               </button>
             ) : (
-              <button
-                onClick={() => void interpret()}
-                disabled={!chartRecordId}
-                className="rounded-md bg-slateAction px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
-              >
+              <button onClick={() => void interpret()} disabled={!chartRecordId} className="btn btn-primary">
                 生成解读
               </button>
             )}
@@ -125,7 +116,6 @@ export function AiPanel({ chartRecordId, clientId }: { chartRecordId: string; cl
           <input
             aria-label="关注问题"
             placeholder="可选：想重点了解的方面（如事业、姻缘）"
-            className="w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm"
             value={topic}
             onChange={e => setTopic(e.target.value)}
             disabled={streaming}
@@ -133,12 +123,16 @@ export function AiPanel({ chartRecordId, clientId }: { chartRecordId: string; cl
         </div>
       )}
 
-      {error && <div className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+      {error && (
+        <div className="mt-3 rounded-lg border border-[rgba(207,83,64,0.4)] bg-[rgba(207,83,64,0.1)] px-3 py-2 text-sm text-vermillion">
+          {error}
+        </div>
+      )}
 
       {(output || streaming) && (
-        <div className="mt-3 max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm leading-relaxed">
+        <div className="mt-3 max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-[rgba(10,15,27,0.6)] px-3.5 py-3 text-sm leading-7 text-inkdim">
           {output}
-          {streaming && <span className="animate-pulse">▌</span>}
+          {streaming && <span className="animate-pulse text-gold">▌</span>}
         </div>
       )}
 

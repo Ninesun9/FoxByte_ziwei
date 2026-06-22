@@ -6,6 +6,7 @@ import { THEME_LABEL } from '@/lib/calibration/probes';
 import type { AnswerResponse } from '@/lib/calibration/scoring';
 import { ProbeQuestion, type ProbeView } from '@/components/calibration/ProbeQuestion';
 import { RectifyResult, type Ranking } from '@/components/calibration/RectifyResult';
+import { IconTarget } from '@/components/ui/icons';
 
 type Mode = 'rectify' | 'emphasis';
 type Phase = 'idle' | 'answering' | 'revealed';
@@ -127,30 +128,22 @@ export function CalibrationPanel({
   const answeredCount = Object.keys(answers).length;
 
   return (
-    <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-4">
-      <h2 className="text-sm font-semibold">命盘校准</h2>
+    <section className="panel">
+      <h2 className="panel-head"><IconTarget />命盘校准</h2>
 
       {phase === 'idle' && (
-        <div className="mt-2 space-y-2">
+        <div className="mt-3 space-y-2.5">
           {unknownTime ? (
             <>
-              <p className="text-sm text-muted">时辰不详。回答几个关于过往经历的问题，可帮助反推最可能的时辰。</p>
-              <button
-                onClick={() => void start('rectify')}
-                disabled={busy || !chartRecordId}
-                className="rounded-md bg-slateAction px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
-              >
+              <p className="text-sm leading-6 text-muted">时辰不详。回答几个关于过往经历的问题，可帮助反推最可能的时辰。</p>
+              <button onClick={() => void start('rectify')} disabled={busy || !chartRecordId} className="btn btn-primary w-full">
                 开始时辰校准
               </button>
             </>
           ) : (
             <>
-              <p className="text-sm text-muted">时辰已知。可选做「主题校准」：用过往真实事件为解读提供侧重（辅助，不改变命盘）。</p>
-              <button
-                onClick={() => void start('emphasis')}
-                disabled={busy || !chartRecordId}
-                className="rounded-md border border-[var(--line)] px-3 py-2 text-sm hover:border-gold disabled:opacity-60"
-              >
+              <p className="text-sm leading-6 text-muted">时辰已知。可选做「主题校准」：用过往真实事件为解读提供侧重（辅助，不改变命盘）。</p>
+              <button onClick={() => void start('emphasis')} disabled={busy || !chartRecordId} className="btn btn-ghost w-full">
                 主题校准（辅助）
               </button>
             </>
@@ -160,22 +153,20 @@ export function CalibrationPanel({
 
       {phase === 'answering' && (
         <div className="mt-3 space-y-2">
-          <p className="text-xs text-muted">请先回答（提交后才会显示盘面依据）。可跳过不确定的项。</p>
-          {probes.map(p => (
-            <ProbeQuestion
-              key={p.id}
-              probe={p}
-              response={answers[p.id]?.response}
-              note={answers[p.id]?.note}
-              disabled={busy}
-              onChange={(r, n) => setAnswer(p.id, r, n)}
-            />
-          ))}
-          <button
-            onClick={() => void submit()}
-            disabled={busy || answeredCount < 1}
-            className="rounded-md bg-slateAction px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
-          >
+          <p className="text-xs leading-5 text-muted">先答后揭：提交后才会显示盘面依据。可跳过不确定的项。</p>
+          <div className="max-h-[360px] space-y-2 overflow-y-auto pr-1">
+            {probes.map(p => (
+              <ProbeQuestion
+                key={p.id}
+                probe={p}
+                response={answers[p.id]?.response}
+                note={answers[p.id]?.note}
+                disabled={busy}
+                onChange={(r, n) => setAnswer(p.id, r, n)}
+              />
+            ))}
+          </div>
+          <button onClick={() => void submit()} disabled={busy || answeredCount < 1} className="btn btn-primary w-full">
             提交（已答 {answeredCount}/{probes.length}）
           </button>
         </div>
@@ -186,11 +177,11 @@ export function CalibrationPanel({
           {mode === 'rectify' ? (
             <RectifyResult ranking={ranking} confidence={confidence} insufficient={insufficient} adopting={busy} onAdopt={adopt} />
           ) : (
-            <div className="text-sm">
+            <div className="text-sm leading-6">
               {confirmedThemes.length ? (
-                <p>
+                <p className="rounded-lg border border-line bg-[rgba(201,162,71,0.07)] px-3 py-2 text-ink">
                   已确认侧重主题：
-                  {confirmedThemes.map(t => THEME_LABEL[t as keyof typeof THEME_LABEL] ?? t).join('、')}
+                  <span className="text-gold">{confirmedThemes.map(t => THEME_LABEL[t as keyof typeof THEME_LABEL] ?? t).join('、')}</span>
                   。下次解读会适当加重这些方面（仅辅助，不编造）。
                 </p>
               ) : (
@@ -199,20 +190,22 @@ export function CalibrationPanel({
             </div>
           )}
           <details className="text-xs text-muted">
-            <summary className="cursor-pointer">查看各题盘面依据</summary>
+            <summary className="cursor-pointer transition-colors hover:text-gold">查看各题盘面依据</summary>
             <div className="mt-2 space-y-2">
               {probes.map(p => (
                 <ProbeQuestion key={p.id} probe={p} response={answers[p.id]?.response} note={answers[p.id]?.note} rationale={rationales[p.id]} disabled onChange={() => {}} />
               ))}
             </div>
           </details>
-          <button onClick={() => setPhase('idle')} className="text-xs text-muted underline">
+          <button onClick={() => setPhase('idle')} className="text-xs text-muted underline-offset-4 transition-colors hover:text-gold hover:underline">
             重新开始
           </button>
         </div>
       )}
 
-      {error && <div className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+      {error && (
+        <div className="mt-3 rounded-lg border border-[rgba(207,83,64,0.4)] bg-[rgba(207,83,64,0.1)] px-3 py-2 text-sm text-vermillion">{error}</div>
+      )}
     </section>
   );
 }

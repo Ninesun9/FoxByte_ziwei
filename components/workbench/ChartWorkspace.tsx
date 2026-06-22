@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ChartBoard } from '@/components/chart/ChartBoard';
+import { FortuneChart } from '@/components/chart/FortuneChart';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { AiPanel } from '@/components/inspector/AiPanel';
 import { CalibrationPanel } from '@/components/calibration/CalibrationPanel';
 import { BirthProfileForm, type BirthFormValues } from '@/components/workbench/BirthProfileForm';
 import { RecentCharts, type RecentChartRow } from '@/components/workbench/RecentCharts';
 import { getClientId } from '@/lib/client-id';
+import { buildFortuneSeries } from '@/lib/charts/fortune';
 import type { Palace, ZiweiChart } from '@/lib/ziwei/types';
 
 export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) {
@@ -90,6 +92,14 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
     }
   }
 
+  const selectBranch = useCallback(
+    (branch: number) => {
+      const palace = chart?.palaces.find(p => p.branch === branch);
+      if (palace) setSelectedPalace(palace);
+    },
+    [chart],
+  );
+
   const handleAdopted = useCallback(
     (adoptedChartId: string, adoptedChart: ZiweiChart) => {
       setChart(adoptedChart);
@@ -101,46 +111,80 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
     [clientId, refreshRecent],
   );
 
+  const fortune = chart ? buildFortuneSeries(chart) : null;
+
   return (
-    <main className="min-h-screen px-4 py-4 lg:px-6">
-      <div className="mx-auto grid max-w-[1600px] gap-4 lg:grid-cols-[300px_minmax(720px,1fr)_340px]">
-        <aside className="space-y-4">
+    <main className="min-h-screen px-4 py-6 lg:px-8">
+      <header className="mx-auto mb-6 flex max-w-[1640px] flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
+        <div className="flex items-center gap-4">
+          <span className="grid h-10 w-10 place-items-center rounded-lg border border-[var(--line-strong)] bg-[rgba(52,228,207,0.08)] text-accent shadow-glow">
+            <span className="font-display text-lg font-bold">紫</span>
+          </span>
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-[0.18em] text-ink">
+              紫微斗数<span className="ml-2 text-accent">/ ZIWEI</span>
+            </h1>
+            <p className="font-display text-[0.66rem] tracking-[0.3em] text-muted">星盘推演工作台 · 倪海厦《天纪》体系</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 font-display text-[0.66rem] tracking-widest text-muted">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-up" />
+          {chartId ? <>SESSION <span className="text-accent">{chartId.slice(-6).toUpperCase()}</span></> : 'STANDBY'}
+        </div>
+      </header>
+
+      <div className="mx-auto grid max-w-[1640px] items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <aside className="space-y-5">
           <BirthProfileForm loading={loading || !clientId} onSubmit={submitBirthProfile} />
           <RecentCharts records={records} onLoad={id => void loadChart(id)} />
         </aside>
 
-        <section className="min-w-0">
-          <div className="mb-3 flex min-h-10 items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl font-semibold">紫微斗数工作台</h1>
-              <p className="text-sm text-muted">{chartId ? `当前命盘 ${chartId}` : '输入出生资料开始起盘'}</p>
-            </div>
-            {loading && <span className="text-sm text-muted">处理中</span>}
-          </div>
-          {error && <div className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-          <div className="overflow-x-auto">
-            {chart ? (
-              <ChartBoard chart={chart} selectedBranch={selectedPalace?.branch ?? null} onSelectPalace={setSelectedPalace} />
-            ) : (
-              <div className="flex min-h-[520px] items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel)] text-sm text-muted">
-                暂无命盘
-              </div>
-            )}
-          </div>
-        </section>
-
-        <aside className="space-y-4">
-          <InspectorPanel palace={selectedPalace} />
-          {chart && chartId && (
-            <CalibrationPanel
-              chartRecordId={chartId}
-              clientId={clientId}
-              unknownTime={chart.unknownTime}
-              onAdopted={handleAdopted}
-            />
+        <section className="min-w-0 space-y-5">
+          {error && (
+            <div className="rounded-lg border border-[rgba(255,93,114,0.4)] bg-[rgba(255,93,114,0.1)] px-3 py-2 text-sm text-down">{error}</div>
           )}
-          <AiPanel chartRecordId={chartId} clientId={clientId} />
-        </aside>
+
+          {chart && fortune ? (
+            <>
+              {/* 盘面 + 宫位详情 */}
+              <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+                <div className="overflow-x-auto pb-1">
+                  <ChartBoard chart={chart} selectedBranch={selectedPalace?.branch ?? null} onSelectPalace={setSelectedPalace} />
+                </div>
+                <InspectorPanel palace={selectedPalace} />
+              </div>
+
+              {/* 运势 K 线 — 头牌图表 */}
+              <FortuneChart series={fortune} selectedBranch={selectedPalace?.branch ?? null} onSelectBranch={selectBranch} />
+
+              {/* 结果区：解读 + 校准（不再置于右侧栏） */}
+              <div className="grid items-start gap-5 xl:grid-cols-2">
+                <AiPanel chartRecordId={chartId} clientId={clientId} />
+                {chartId && (
+                  <CalibrationPanel
+                    chartRecordId={chartId}
+                    clientId={clientId}
+                    unknownTime={chart.unknownTime}
+                    onAdopted={handleAdopted}
+                  />
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="panel flex min-h-[560px] flex-col items-center justify-center gap-4 text-center">
+              <span className="grid h-16 w-16 place-items-center rounded-xl border border-[var(--line-strong)] bg-[rgba(52,228,207,0.06)] font-display text-2xl text-accent">
+                紫
+              </span>
+              <p className="text-sm text-muted">暂无命盘</p>
+              <p className="font-display text-[0.66rem] tracking-[0.3em] text-muted">输入出生资料 · 起盘推演</p>
+              {loading && (
+                <span className="flex items-center gap-2 text-sm text-accent">
+                  <span className="h-1.5 w-1.5 animate-ping rounded-full bg-accent" /> 推演中
+                </span>
+              )}
+            </div>
+          )}
+        </section>
       </div>
     </main>
   );

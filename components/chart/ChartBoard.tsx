@@ -30,17 +30,33 @@ export function ChartBoard({
   selectedBranch: number | null;
   onSelectPalace: (palace: Palace) => void;
 }) {
+  const { birthInfo } = chart;
+  const genderText = birthInfo.gender === 'male' ? '乾造 · 男' : '坤造 · 女';
+
   return (
-    <div className="grid min-w-[680px] grid-cols-4 grid-rows-4 gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3">
-      {chart.palaces.map(palace => (
-        <div key={`${palace.branch}-${palace.name}`} className={branchPosition[palace.branch]}>
-          <PalaceTile palace={palace} selected={selectedBranch === palace.branch} onSelect={() => onSelectPalace(palace)} />
+    <div className="panel min-w-[680px] !p-3">
+      <div className="grid grid-cols-4 grid-rows-4 gap-2">
+        {chart.palaces.map((palace, i) => (
+          <div
+            key={`${palace.branch}-${palace.name}`}
+            className={`${branchPosition[palace.branch]} rise`}
+            style={{ animationDelay: `${i * 28}ms` }}
+          >
+            <PalaceTile palace={palace} selected={selectedBranch === palace.branch} onSelect={() => onSelectPalace(palace)} />
+          </div>
+        ))}
+
+        {/* 中宫 */}
+        <div className="col-start-2 col-end-4 row-start-2 row-end-4 flex flex-col items-center justify-center rounded-lg border border-[var(--line-strong)] bg-[radial-gradient(130%_130%_at_50%_0%,rgba(52,228,207,0.14),rgba(7,10,20,0.7))] p-5 text-center shadow-[inset_0_0_40px_-20px_rgba(52,228,207,0.5)]">
+          <div className="font-display text-3xl font-bold leading-none text-ink drop-shadow-[0_0_14px_rgba(52,228,207,0.4)]">命盘</div>
+          {birthInfo.name && <div className="mt-3 text-sm text-ink">{birthInfo.name}</div>}
+          <div className="mt-1 text-xs tracking-widest text-muted">{genderText}</div>
+          <div className="my-3 h-px w-16 bg-gradient-to-r from-transparent via-[var(--line-strong)] to-transparent" />
+          <div className="text-sm text-accent">{chart.wuxingJuName}</div>
+          <div className="mt-1 text-xs text-muted">
+            当前年龄 <span className="tnum text-ink">{chart.currentAge}</span>
+          </div>
         </div>
-      ))}
-      <div className="col-start-2 col-end-4 row-start-2 row-end-4 flex flex-col items-center justify-center rounded-md border border-dashed border-gold bg-amber-50 p-4 text-center">
-        <div className="text-lg font-semibold">命盘</div>
-        <div className="mt-2 text-sm text-muted">{chart.wuxingJuName}</div>
-        <div className="mt-1 text-xs text-muted">当前年龄 {chart.currentAge}</div>
       </div>
     </div>
   );

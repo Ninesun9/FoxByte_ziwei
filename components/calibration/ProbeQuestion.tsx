@@ -34,9 +34,9 @@ export function ProbeQuestion({
   onChange: (response: AnswerResponse, note?: string) => void;
 }) {
   return (
-    <div className="rounded-md border border-[var(--line)] bg-white p-3">
-      <p className="text-sm">{probe.question}</p>
-      <div className="mt-2 flex flex-wrap gap-1">
+    <div className="rounded-lg border border-line bg-[rgba(10,15,27,0.5)] p-3">
+      <p className="text-sm leading-6 text-inkdim">{probe.question}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
         {OPTIONS.map(opt => (
           <button
             key={opt.value}
@@ -44,8 +44,10 @@ export function ProbeQuestion({
             disabled={disabled}
             onClick={() => onChange(opt.value, note)}
             className={clsx(
-              'rounded px-2.5 py-1 text-xs',
-              response === opt.value ? 'bg-slateAction text-white' : 'border border-[var(--line)] bg-white hover:border-gold',
+              'rounded-md px-3 py-1 text-xs transition-colors',
+              response === opt.value
+                ? 'border border-goldbright/60 bg-[rgba(201,162,71,0.18)] text-goldbright'
+                : 'border border-line text-muted hover:border-[var(--line-strong)] hover:text-ink',
             )}
           >
             {opt.label}
@@ -57,12 +59,17 @@ export function ProbeQuestion({
           aria-label="补充说明"
           placeholder="可选：简述发生了什么"
           disabled={disabled}
-          className="mt-2 w-full rounded border border-[var(--line)] px-2 py-1 text-xs"
+          className="mt-2 !py-1.5 text-xs"
           value={note ?? ''}
           onChange={e => onChange(response, e.target.value)}
         />
       ) : null}
-      {rationale && <p className="mt-2 text-xs text-muted">盘面依据：{rationale}</p>}
+      {rationale && (
+        <p className="mt-2 border-t border-line pt-2 text-xs leading-5 text-muted">
+          <span className="text-gold">盘面依据 · </span>
+          {rationale}
+        </p>
+      )}
     </div>
   );
 }
