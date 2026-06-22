@@ -16,7 +16,7 @@
 - **Tailwind CSS 3** —— 「数据终端 / 科技感」深色主题（见 §11）；图表为零依赖手写 SVG，不引图表库
 - **Prisma 6 + PostgreSQL**（持久化命盘、AI 会话、API 日志）
 - **iztro**（排盘核心，项目不自己造排盘轮子）+ **lunar-javascript**（农历）
-- **Vitest**（单测，60 例）/ **Playwright**（E2E 主流程回归，`npm run test:e2e`）
+- **Vitest**（单测，63 例）/ **Playwright**（E2E 主流程回归，`npm run test:e2e`）
 - AI：**OpenAI 兼容**的多 provider 网关（当前接入 DeepSeek、MiniMax M3）
 
 ## 3. 目录结构（关键部分）
@@ -95,7 +95,7 @@ npm run build      # 生产构建
 - **「科技感」工作台 UI 重做**（见 §11）：两栏布局（左侧栏排盘+档案、主区盘面+K线+结果），**结果不再置于最右栏**；十二宫盘面、宫位 inspector、HUD 图标集
 - **运势「大限K线」图表**（见 §12）：`lib/charts/fortune.ts` + `components/chart/FortuneChart.tsx`，借鉴人生K线（curionox/lifekline）
 - **AI 双模型流式解读**（计划 Task 6–7）：provider 注册、受约束 prompt、SSE 流式、推理模型 `<think>` 过滤、按会话落库
-- 单测 60 个全绿；`tsc --noEmit`、`npm run build` 均通过
+- 单测 63 个全绿；`tsc --noEmit`、`npm run build` 均通过
 - **Playwright E2E 主流程回归**（`npm run test:e2e`）：`playwright.config.ts` + `tests/e2e/workspace.spec.ts` 覆盖「起盘→盘面→宫位详情→校准入口」及「时辰不详→引导时辰校准」两条路径；`tests/e2e/global-setup.ts` 预热 dev 路由编译避免首跑超时。**不**触发真实 AI 调用（外部/计费/不稳定，仅断言面板渲染）。需 `DATABASE_URL` 可用（POST /api/charts 写库）
 - AI 网关已**对接真实 API 实测**：DeepSeek 与 MiniMax M3 均能产出引用真实盘面、无幻觉的解读
 - **校准环节（Calibration）Phase 1–2**（设计见 `docs/superpowers/specs/2026-06-19-calibration-design.md`）：
@@ -116,7 +116,7 @@ npm run build      # 生产构建
 - 校准 Phase 4 打磨：
   - ~~历史回显~~ ✅ 已做（2026-06-22）：`CalibrationPanel` idle 阶段经 `/api/calibration/[chartRecordId]`（原已建但未接）回显该盘上一次有结论的校准——emphasis 显示已确认侧重主题、rectify 显示最可能时辰+置信+是否已采用；`historyTick` 让「重新开始」回到 idle 也能看到本次结论。E2E：`tests/e2e/calibration-history.spec.ts`。
   - ~~置信可视化~~ ✅ 早已在 `RectifyResult`（似然进度条 + 高/中/低置信标签 + 低置信提示）。
-  - 八字探针 v2 规则（仍待做）：当前探针来自紫微大限/流年 + 八字四柱启发式，可细化命中规则、扩主题覆盖。
+  - ~~八字探针 v2 规则~~ ✅ 已做（2026-06-22）：在 v1（大限/桃花/主题宫/煞星 + 八字大运/冲日支）基础上加入 **四化探针**（流年命宫逢化禄/权/科→正、化忌→负，吉化与忌各上限 2、同年不双问）与 **天马驿动**（流年命宫坐天马→move，上限 1，id `ziwei-tianma-*` 与 Z3 主题宫 move 区分）。四化星随时辰旋转所在宫，是更强的**时辰判别**信号。`calibration-probes.test.ts` 加 3 例：四化极性/上限/不泄露、天马上限、ziwei 探针时辰敏感性。实测总数仍 ≤30（样本 19–22）。
 - ~~项目 README~~ ✅ 已补（2026-06-22，根目录 `README.md`）
 - 出生表单完善：~~时辰下拉（子/丑/寅…）~~ ✅（2026-06-22，`BirthProfileForm` 时辰改 `select`，选项含时段，值仍为地支序号 0–11）；~~采集 province~~ ✅（表单加省份字段并经 `ChartWorkspace` 透传，后端校验早已支持）。
 - ~~真太阳时校正~~ ✅ 已做（2026-06-22，方法学经用户确认：**含均时差的完整真太阳时** + **自动覆盖所选时辰**）：
@@ -161,7 +161,7 @@ npm run build      # 生产构建
 
 `tests/e2e/`：`workspace.spec.ts`（主流程回归）+ `ai-history.spec.ts`（AiPanel 切盘历史回显）+ `calibration-history.spec.ts`（校准结论回显）+ `global-setup.ts`（预热）。后两者用 Prisma 预置会话、不调真实 AI。
 
-跑：`npm run test`（单测 60 例）/ `npm run test:e2e`（需 `DATABASE_URL`）。
+跑：`npm run test`（单测 63 例）/ `npm run test:e2e`（需 `DATABASE_URL`）。
 
 ## 9. 安全与运维提醒
 

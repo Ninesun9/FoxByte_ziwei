@@ -6,7 +6,8 @@
  * - source:'bazi'  探针与时辰无关（年/月/日柱、大运不随时辰变）→ 仅作时间轴校验。
  *
  * 设计铁律：question（提问）与 rationale（盘面依据）分离，实现「先答后揭」。
- * v1 规则集刻意精简且全部可证伪。
+ * 规则集全部可证伪。v2 在 v1（大限/桃花/主题宫/煞星/大运/冲日支）基础上加入
+ * 四化（流年命宫逢化禄/权/科/忌）与天马驿动——四化随时辰旋转，是更强的时辰判别信号。
  */
 
 import type { ZiweiChart } from '@/lib/ziwei/types';
@@ -34,6 +35,7 @@ export interface Probe {
 
 const SHA_STARS = ['擎羊', '陀罗', '火星', '铃星'];
 const PEACH_STARS = ['红鸾', '天喜'];
+const SIHUA_POS = ['禄', '权', '科']; // 吉化
 
 const PALACE_THEME: Record<string, ProbeTheme> = {
   夫妻: 'relationship',
@@ -168,6 +170,68 @@ export function buildProbes(ziwei: ZiweiChart, bazi: BaziChart): Probe[] {
       rationale: `${dx.palaceName}大限会${shaCount}颗煞星（${palace.stars.filter(s => SHA_STARS.includes(s.name)).map(s => s.name).join('、')}），主该十年较多波折。`,
       question: `${year} 年（约 ${midAge} 虚岁）前后那段时间，你是否经历过较明显的低谷、压力或健康/意外问题？`,
     });
+  }
+
+  // Z5/Z6: 流年命宫逢四化（吉化禄/权/科 → 正；化忌 → 负）。四化星随时辰旋转所在宫，
+  //        是强时辰判别信号。盛年窗 18-55，吉化与忌各最多 2 条；同年只取其一避免双问。
+  let sihuaPos = 0;
+  let sihuaNeg = 0;
+  for (let age = 18; age <= 55 && (sihuaPos < 2 || sihuaNeg < 2); age++) {
+    const year = ageToYear(birthYear, age);
+    const branch = yearToBranch(year);
+    const palace = ziwei.palaces.find(p => p.branch === branch);
+    if (!palace) continue;
+    const theme = PALACE_THEME[palace.name] ?? 'turning';
+
+    const posStar = palace.stars.find(s => s.siHua && SIHUA_POS.includes(s.siHua));
+    if (posStar && sihuaPos < 2) {
+      sihuaPos++;
+      add({
+        id: `ziwei-sihua-pos-${year}`,
+        year,
+        age,
+        theme,
+        polarity: 'positive',
+        source: 'ziwei',
+        rationale: `流年命宫入${palace.name}，逢${posStar.name}化${posStar.siHua}（吉化），主该方面有进展或机遇。`,
+        question: questionFor(year, age, theme),
+      });
+      continue; // 同年不再出忌探针
+    }
+
+    const negStar = palace.stars.find(s => s.siHua === '忌');
+    if (negStar && sihuaNeg < 2) {
+      sihuaNeg++;
+      add({
+        id: `ziwei-sihua-neg-${year}`,
+        year,
+        age,
+        theme,
+        polarity: 'negative',
+        source: 'ziwei',
+        rationale: `流年命宫入${palace.name}，逢${negStar.name}化忌，主该方面易有阻滞或操心事。`,
+        question: questionFor(year, age, theme),
+      });
+    }
+  }
+
+  // Z7: 流年命宫坐天马 → 驿动/远行/环境变动（move）。最多 1 条，补足 move 主题覆盖。
+  for (let age = 16; age <= 55; age++) {
+    const year = ageToYear(birthYear, age);
+    const branch = yearToBranch(year);
+    const palace = ziwei.palaces.find(p => p.branch === branch);
+    if (!palace || !palace.stars.some(s => s.name === '天马')) continue;
+    add({
+      id: `ziwei-tianma-${year}`,
+      year,
+      age,
+      theme: 'move',
+      polarity: 'positive',
+      source: 'ziwei',
+      rationale: `流年命宫行经${palace.name}（坐天马，主驿动/远行/环境变动）。`,
+      question: themedQuestion(year, age, 'move'),
+    });
+    break;
   }
 
   // ── 八字来源（时辰无关，仅作时间轴校验）────────────────────
