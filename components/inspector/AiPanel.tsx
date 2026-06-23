@@ -37,7 +37,8 @@ export function AiPanel({ chartRecordId, clientId }: { chartRecordId: string; cl
       .then(r => (r.ok ? r.json() : { sessions: [] }))
       .then((data: { sessions: { messages: { role: string; content: string }[] }[] }) => {
         if (cancelled) return;
-        const lastAssistant = data.sessions?.[0]?.messages?.filter(m => m.role === 'assistant').at(-1);
+        const assistants = data.sessions?.[0]?.messages?.filter(m => m.role === 'assistant') ?? [];
+        const lastAssistant = assistants[assistants.length - 1];
         if (lastAssistant) setOutput(lastAssistant.content);
       })
       .catch(() => {});
