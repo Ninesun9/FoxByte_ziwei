@@ -22,6 +22,36 @@ export type ProbeTheme =
   | 'family'
   | 'turning';
 
+/**
+ * 探针作答形式：
+ * - binary    : 是/部分/否/记不清（主题校准 emphasis 沿用，判别力弱）
+ * - area      : 强迫选择「主导领域」（同一年不同时辰把流年命宫落到不同宫位 → 最强时辰判别）
+ * - direction : 方向判别 上行/下行/平稳（同一年不同时辰逢吉化或化忌）
+ */
+export type ProbeKind = 'binary' | 'area' | 'direction';
+
+export interface ProbeOption {
+  value: string;
+  label: string;
+}
+
+/** 强迫选择固定选项（始终全列，不随盘面增删 → 不泄露时辰预测） */
+export const AREA_OPTIONS: ProbeOption[] = [
+  { value: 'relationship', label: '感情/婚姻' },
+  { value: 'career', label: '事业/学业' },
+  { value: 'move', label: '搬迁/远行/换环境' },
+  { value: 'health', label: '健康/伤病' },
+  { value: 'wealth', label: '钱财得失' },
+  { value: 'family', label: '家庭/置业' },
+  { value: 'none', label: '都没有特别突出' },
+];
+
+export const DIRECTION_OPTIONS: ProbeOption[] = [
+  { value: 'up', label: '上行（顺利/得到/机会）' },
+  { value: 'down', label: '下行（受挫/失去/伤病）' },
+  { value: 'flat', label: '平稳/普通' },
+];
+
 export interface Probe {
   id: string;
   year: number; // 锚定公历年
@@ -29,15 +59,17 @@ export interface Probe {
   theme: ProbeTheme;
   polarity: 'positive' | 'negative' | 'neutral';
   source: 'ziwei' | 'bazi';
+  kind: ProbeKind;
+  options?: ProbeOption[]; // 强迫选择/方向题的选项；binary 题为空
   rationale: string; // 盘面依据（作答后才揭示）
-  question: string; // 中性措辞、可二元判定
+  question: string; // 中性措辞、不泄露盘面术语
 }
 
 const SHA_STARS = ['擎羊', '陀罗', '火星', '铃星'];
 const PEACH_STARS = ['红鸾', '天喜'];
 const SIHUA_POS = ['禄', '权', '科']; // 吉化
 
-const PALACE_THEME: Record<string, ProbeTheme> = {
+export const PALACE_THEME: Record<string, ProbeTheme> = {
   夫妻: 'relationship',
   官禄: 'career',
   财帛: 'wealth',
@@ -56,11 +88,11 @@ export const THEME_LABEL: Record<ProbeTheme, string> = {
   turning: '人生阶段转折',
 };
 
-function yearToBranch(year: number): number {
+export function yearToBranch(year: number): number {
   return ((year - 4) % 12 + 12) % 12;
 }
 
-function ageToYear(birthYear: number, age: number): number {
+export function ageToYear(birthYear: number, age: number): number {
   return birthYear + age - 1; // 虚岁：1 岁 = 出生年
 }
 
@@ -77,6 +109,16 @@ export function questionFor(year: number, age: number, theme: ProbeTheme): strin
   return theme === 'turning' ? turningQuestion(year, age) : themedQuestion(year, age, theme);
 }
 
+/** 强迫选择「主导领域」提问（不泄露盘面术语） */
+export function areaQuestion(year: number, age: number): string {
+  return `${year} 年（约 ${age} 虚岁）前后，对你影响最深的一件事更接近下面哪一类？（若那段时间平淡无事，选最后一项）`;
+}
+
+/** 方向判别提问（不泄露盘面术语） */
+export function directionQuestion(year: number, age: number): string {
+  return `${year} 年（约 ${age} 虚岁）那段时间，你的整体处境更偏哪一种？`;
+}
+
 /** 生成探针；输入为同一组出生资料下的紫微盘与八字盘 */
 export function buildProbes(ziwei: ZiweiChart, bazi: BaziChart): Probe[] {
   const birthYear = ziwei.birthInfo.year;
@@ -84,10 +126,11 @@ export function buildProbes(ziwei: ZiweiChart, bazi: BaziChart): Probe[] {
   const probes: Probe[] = [];
   const seen = new Set<string>();
 
-  const add = (p: Probe) => {
+  // buildProbes（主题校准 emphasis）一律 binary；强迫选择/方向题在 rectify.ts 单独生成
+  const add = (p: Omit<Probe, 'kind' | 'options'>) => {
     if (seen.has(p.id) || p.year < birthYear || p.year > currentYear) return;
     seen.add(p.id);
-    probes.push(p);
+    probes.push({ ...p, kind: 'binary' });
   };
 
   // ── 紫微来源（时辰敏感）──────────────────────────────────

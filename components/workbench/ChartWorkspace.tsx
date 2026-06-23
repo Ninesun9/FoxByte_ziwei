@@ -3,13 +3,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChartBoard } from '@/components/chart/ChartBoard';
 import { FortuneChart } from '@/components/chart/FortuneChart';
+import { KeyNodes } from '@/components/chart/KeyNodes';
+import { PeriodAnalysisPanel } from '@/components/chart/PeriodAnalysisPanel';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { AiPanel } from '@/components/inspector/AiPanel';
-import { CalibrationPanel } from '@/components/calibration/CalibrationPanel';
+import { EventCalibration } from '@/components/calibration/EventCalibration';
 import { BirthProfileForm, type BirthFormValues } from '@/components/workbench/BirthProfileForm';
 import { RecentCharts, type RecentChartRow } from '@/components/workbench/RecentCharts';
 import { getClientId } from '@/lib/client-id';
 import { buildFortuneSeries } from '@/lib/charts/fortune';
+import { buildKeyNodes } from '@/lib/charts/keynodes';
+import { analyzePeriod, type PeriodSelection } from '@/lib/charts/period-analysis';
 import type { Palace, ZiweiChart } from '@/lib/ziwei/types';
 
 export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) {
@@ -17,6 +21,7 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
   const [chart, setChart] = useState<ZiweiChart | null>(null);
   const [chartId, setChartId] = useState(initialChartId ?? '');
   const [selectedPalace, setSelectedPalace] = useState<Palace | null>(null);
+  const [period, setPeriod] = useState<PeriodSelection | null>(null);
   const [records, setRecords] = useState<RecentChartRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -40,6 +45,7 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
         setChart(data.record.chart as ZiweiChart);
         setChartId(data.record.id as string);
         setSelectedPalace(null);
+      setPeriod(null);
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : '命盘加载失败');
       } finally {
@@ -84,6 +90,7 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
       setChart(data.chart as ZiweiChart);
       setChartId(data.chartId as string);
       setSelectedPalace(null);
+      setPeriod(null);
       void refreshRecent(clientId);
       window.history.replaceState(null, '', `/charts/${data.chartId}`);
     } catch (caught) {
@@ -106,6 +113,7 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
       setChart(adoptedChart);
       setChartId(adoptedChartId);
       setSelectedPalace(null);
+      setPeriod(null);
       void refreshRecent(clientId);
       window.history.replaceState(null, '', `/charts/${adoptedChartId}`);
     },
@@ -113,6 +121,11 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
   );
 
   const fortune = chart ? buildFortuneSeries(chart) : null;
+  const keyNodes = chart ? buildKeyNodes(chart) : [];
+  // 默认解析当前大限；用户点击后随选中期变化
+  const effectivePeriod: PeriodSelection | null =
+    period ?? (fortune && fortune.currentDaXianIndex >= 0 ? { kind: 'daxian', index: fortune.currentDaXianIndex } : null);
+  const periodAnalysis = chart && fortune && effectivePeriod ? analyzePeriod(chart, fortune, effectivePeriod) : null;
 
   return (
     <main className="min-h-screen px-4 py-6 lg:px-8">
@@ -156,20 +169,25 @@ export function ChartWorkspace({ initialChartId }: { initialChartId?: string }) 
               </div>
 
               {/* 运势 K 线 — 头牌图表 */}
-              <FortuneChart series={fortune} selectedBranch={selectedPalace?.branch ?? null} onSelectBranch={selectBranch} />
+              <FortuneChart
+                series={fortune}
+                selectedBranch={selectedPalace?.branch ?? null}
+                selectedPeriod={effectivePeriod}
+                onSelectBranch={selectBranch}
+                onSelectPeriod={setPeriod}
+              />
 
-              {/* 结果区：解读 + 校准（不再置于右侧栏） */}
-              <div className="grid items-start gap-5 xl:grid-cols-2">
-                <AiPanel chartRecordId={chartId} clientId={clientId} />
-                {chartId && (
-                  <CalibrationPanel
-                    chartRecordId={chartId}
-                    clientId={clientId}
-                    unknownTime={chart.unknownTime}
-                    onAdopted={handleAdopted}
-                  />
-                )}
-              </div>
+              {/* 运程解析（点击大运/流年）*/}
+              <PeriodAnalysisPanel analysis={periodAnalysis} />
+
+              {/* 应期验证（AI 校准）— 主校准入口 */}
+              {chartId && <EventCalibration chartRecordId={chartId} clientId={clientId} onAdopted={handleAdopted} />}
+
+              {/* 未来关键节点 */}
+              <KeyNodes nodes={keyNodes} unknownTime={chart.unknownTime} />
+
+              {/* AI 解读 */}
+              <AiPanel chartRecordId={chartId} clientId={clientId} />
             </>
           ) : (
             <div className="panel flex min-h-[560px] flex-col items-center justify-center gap-4 text-center">

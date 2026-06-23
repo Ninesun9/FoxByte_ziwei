@@ -93,6 +93,39 @@ export function createThinkFilter(open = '<think>', close = '</think>') {
   };
 }
 
+/**
+ * 收集完整一次对话（非流式语义）：复用流式接口累积全文、剔除 <think>。
+ * 用于需要结构化（JSON）整体结果的场景，如校准问卷生成。
+ */
+export async function collectChat(
+  provider: ProviderConfig,
+  messages: ChatMessage[],
+  opts?: { signal?: AbortSignal; maxTokens?: number },
+): Promise<{ text: string; usage?: TokenUsage }> {
+  const filter = createThinkFilter();
+  let text = '';
+  let usage: TokenUsage | undefined;
+  for await (const chunk of streamChatCompletion(provider, messages, opts?.signal, opts?.maxTokens)) {
+    if (chunk.delta) text += filter.feed(chunk.delta);
+    if (chunk.usage) usage = chunk.usage;
+  }
+  text += filter.flush();
+  return { text: text.trim(), usage };
+}
+
+/** 从模型输出里抽出 JSON（容忍 ```json 代码块包裹与前后说明文字）*/
+export function extractJson<T = unknown>(text: string): T {
+  let s = text.trim();
+  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) s = fence[1].trim();
+  const start = s.indexOf('{');
+  const arrStart = s.indexOf('[');
+  const begin = arrStart >= 0 && (start < 0 || arrStart < start) ? arrStart : start;
+  if (begin < 0) throw new Error('No JSON found in model output');
+  const end = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));
+  return JSON.parse(s.slice(begin, end + 1)) as T;
+}
+
 /** 把一行 SSE data 负载解析成 StreamChunk；无内容返回 null */
 export function parseSseData(payload: string): StreamChunk | null {
   if (payload === '[DONE]') return null;
@@ -117,6 +150,7 @@ export async function* streamChatCompletion(
   provider: ProviderConfig,
   messages: ChatMessage[],
   signal?: AbortSignal,
+  maxTokensOverride?: number,
 ): AsyncGenerator<StreamChunk> {
   const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -132,7 +166,7 @@ export async function* streamChatCompletion(
       messages,
       stream: true,
       stream_options: { include_usage: true },
-      max_tokens: provider.maxTokens,
+      max_tokens: maxTokensOverride ?? provider.maxTokens,
     }),
     signal: combined,
   });

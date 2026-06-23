@@ -111,6 +111,29 @@ npm run build      # 生产构建
   - Phase 2：时辰反推闭环——`lib/calibration/{scoring,rectify,service}.ts`、四个 `/api/calibration/*` 路由、`CalibrationPanel`/`ProbeQuestion`/`RectifyResult` 组件、Prisma 三张表（`CalibrationSession`/`CalibrationProbe`/`CalibrationAnswer`）+ migration
   - **已接入工作台**：`ChartWorkspace` 右栏在有命盘时渲染 `CalibrationPanel`；`unknownTime` 盘默认引导时辰校准，已知时辰盘可选主题校准；采用某时辰经 `onAdopted` 新建命盘并切换
   - Phase 3：emphasis 确认主题已**真正注入解读**——`/api/calibration/answer` 把 `confirmedThemes` 存进 `CalibrationSession.resultJson`，`/api/ai/interpret` 取该命盘最近一次已答 emphasis 会话的主题，经 `buildInterpretationPrompt(...，confirmedThemes)` 注入「已确认侧重主题」段落（带"严禁据此编造"护栏）。属**用户主动校准后才生效的 opt-in 软侧重**，未校准则无此段。
+  - **Phase 7（2026-06-23）·「运程解析」+ 校准面板去重**：
+    - **运程解析**：点击运势K线的任一**大运**或**流年**蜡烛 → 下方「运程解析」面板（`components/chart/PeriodAnalysisPanel.tsx`）显示该期解析。逻辑在纯函数 `lib/charts/period-analysis.ts`（`analyzePeriod(chart, fortune, sel)`，复用 `buildFortuneSeries` 的 candles/flowYears）：命宫所落本命宫位、主星(庙陷)、四化(吉化/化忌)、煞星、吉星、对宫拱照、运势指数+偏旺/平/弱，口径化要点；流年附八字干支。`FortuneChart` 新增 `selectedPeriod`/`onSelectPeriod`，大限点击同时展开流年+定位解析，流年点击高亮+解析；`ChartWorkspace` 默认解析当前大限。单测 `period-analysis.test.ts`。
+    - **删除旧校准面板**：`CalibrationPanel`（forced-choice 反推 + emphasis 主题校准）与 `ProbeQuestion` 已从工作台移除并删除文件；校准入口现仅保留 **应期验证（EventCalibration）**。同删过时 E2E `calibration-history.spec.ts`（专测旧面板回显）。`RectifyResult` 保留（EventCalibration 复用）。`/api/calibration/{start,answer}` 路由与 `buildProbes`(binary)/forced-choice 选项暂留为后端死代码（无 UI 引用，低风险；`buildRectifyProbes`/`scoring`/`rectifyFromObservations` 仍被 ai-start/ai-verdict 使用）。
+  - **Phase 6（2026-06-23）·「应期验证（AI 校准）」混合：规则定锚 + AI 推理成文**：
+    - **动机**：旧 emphasis（主题校准，时辰已知盘走的路径）仍是泛化是/否题，用户反馈"还是套路化"。本期新增**应期验证**：像真正命理师那样按《三命通会》《滴天髓》应期验证法，**分领域、带盘面依据与置信**地用已发生事件校准出生时间。对已知/未知时辰盘都可用。
+    - **八字引擎扩展**（`lib/bazi/engine.ts`，纯函数 + 单测）：新增**十神**（各柱天干相对日主，生克+阴阳推导）、**神煞**（日支三合求驿马/桃花/华盖/将星地支）、**大运十神**、日主/日主五行。给 AI 提供可引用的接地事实，降低幻觉。
+    - **规则定锚**：`/api/calibration/ai-start` 用 `buildRectifyProbes` 取"对时辰最敏感的年份"喂给提示词，AI 优先就这些年设计**判别性**问题（能区分时辰、可证伪、**不泄露盘面术语**）；其余为**侧写**问题（带置信、不得用高基准率冷读冒充命中）。
+    - **AI 成文**：`lib/ai/calibration-prompt.ts` 把紫微十二宫 + 八字四柱(带十神) + 神煞 + 大运 + 敏感年份组装，令模型输出 JSON 问卷（intro 含时间精度警告 + groups 分领域问题）。`lib/ai/stream.ts` 加 `collectChat`（复用流式+`<think>`过滤累积全文）与 `extractJson`。
+    - **判断**：`/api/calibration/ai-verdict` 收自由文本+快捷标签（对/错/部分/不确定）回答 → AI 综述：时辰是否可信/偏哪个方向/是否需真太阳时·日柱修正 + 命中小结 + 下一轮建议 + 未来 2026-2036 节点。两接口均限流 6/分（AI 计费）。
+    - **复用现有表**：`CalibrationSession.mode='event'`，问卷存为 `CalibrationProbe(kind='event'，options 存 title/discriminative/confidence)`，回答存 `CalibrationAnswer(note=自由文本, choice=标签)`，verdict 存 `resultJson`。
+    - **UI**：`components/calibration/EventCalibration.tsx`（自带 model 下拉/生成/分组作答/判断），在 `ChartWorkspace` 作为**主校准入口**置于机械反推之上。
+    - **深度融合（同日完成，原 round-2）**：`ai-verdict` 现让 AI 同时输出 `{observations, verdict}`——observations 是从自由文本回答里**抽取的结构化事件**（{year, kind:area|direction, value}，只取已证实+带具体年份的）。服务端经 `rectifyFromObservations`（`lib/calibration/rectify.ts` 新增纯函数）把观测喂回 **Phase 5 的机械打分**（`yearPredictionsForHour`/`scoreHour`/softmax）→ **数值化时辰排名 + 置信**，与散文判断一并返回。`EventCalibration` 在 verdict 阶段复用 `RectifyResult` 渲染排名 +「采用」（经现有 `/api/calibration/adopt` 起新盘，`onAdopted` 切换）。**分工**：AI 负责语言理解/抽取，规则引擎负责时辰似然数学；既对话化又可复现。
+    - **token 上限**：分组问卷/verdict 的 JSON 较长，DeepSeek 默认 1600 会截断成非法 JSON → `streamChatCompletion`/`collectChat` 加 `maxTokens` 覆盖参数，两路校准调用用 `max(provider, 4000)`。
+    - 实测：DeepSeek 对 2000-05-18 午时盘生成 15 题分组问卷（依据引用驿马/官禄宫天机巨门/疾厄七杀等真实盘面）；verdict 抽取 6 条 observations → 机械排名收敛到卯时 93%（置信高）；散文判断能据错位回答指出"按年份对应作答才有效、建议核对真太阳时"。单测 74 例全绿。
+  - **Phase 5（2026-06-23）·「强判别问题 + 未来关键节点」**：
+    - **反推问题升级为强迫选择**（替换原"某主题是否发生过"的是/否题——基准率近 100%、几乎不可证伪、判别力≈0）。新增两类题（`probes.ts` 的 `ProbeKind`：`area`/`direction`，`binary` 仅 emphasis 沿用）：
+      - **area·主导领域**：同一年不同时辰把流年命宫落到不同宫位 → 强迫从「感情/事业/迁移/健康/财/家庭/都没有」中选一项（选项**固定全列**，不随盘面增删 → 不泄露）。选中=与该时辰预测一致 +；预测了别的领域却被否认 −（负证据）；"都没有"对预测有事的时辰是负证据。
+      - **direction·方向**：同一年不同时辰让命宫所在宫逢吉化(上行)/化忌(下行) → 选上行/下行/平稳。
+    - **选题=信息量最大**：`rectify.ts` 逐年统计 12 时辰预测分歧（基尼不纯度），挑分歧最大的若干年，选中项之间隔 ≥3 年分散一生，上限 10 题。
+    - **数据模型**：`CalibrationProbe` 加 `kind`/`options(Json)`，`CalibrationAnswer` 加 `choice`（migration `20260623025206_calibration_forced_choice`）。`answer` 接口按 kind 校验 choice、落 `choice` 列、按 kind+choice 喂 `scoreHour`。`scoring.ts` 改为基于「逐年预测 `PredictionByYear`(theme+polarity)」打分。
+    - **未来关键节点**（`lib/charts/keynodes.ts` 纯函数 + `components/chart/KeyNodes.tsx`，工作台校准旁）：用**已确定时辰**的盘把同一套规则前推 ~15 年（换大限/命宫逢化禄权·机遇/化忌·留意/桃花/天马驿动/煞聚低谷），输出"年份+性质+盘面依据"，只读、诚实标注非预测；时辰不详时引导先反推。**口径**：仍只用本命四化（不引飞星派流年四化），流年命宫按 `(年-4)%12` 轮转、age=年−出生年（与运势K线同源）。
+    - **顺手修复**：`CalibrationPanel.start()` 漏调 `setSessionId(data.sessionId)`，导致 UI 走"开始校准→提交"必报 `sessionId is required`（旧 E2E 用 Prisma 预置会话未覆盖此路径）。已修。
+    - 测试：`calibration-scoring.test.ts` 重写（area/direction 打分、合成真值反推、问题集边界/不泄露）、新增 `keynodes.test.ts`；单测共 71 例全绿。
   - Phase 4（2026-06-22）：①**历史回显**——`CalibrationPanel` idle 阶段经 `/api/calibration/[chartRecordId]` 回显该盘上一次有结论的校准（emphasis 显示已确认侧重主题、rectify 显示最可能时辰+置信+是否已采用），`historyTick` 让「重新开始」回到 idle 也能看到本次结论；②**置信可视化**——`RectifyResult` 的似然进度条 + 高/中/低置信标签；③**探针 v2**——在 v1 基础上加 **四化探针**（流年命宫逢化禄/权/科→正、化忌→负，各上限 2、同年不双问）与 **天马驿动**（→move，上限 1，id `ziwei-tianma-*`）；四化随时辰旋转，是更强的时辰判别信号，总数仍 ≤30。
 - 单测 63 例全绿；`tsc --noEmit`、`npm run build` 均通过
 - **Playwright E2E**（`npm run test:e2e`，4 例）：`workspace.spec.ts`（主流程 + 时辰不详引导）、`ai-history.spec.ts`（AiPanel 切盘历史回显）、`calibration-history.spec.ts`（校准结论回显）；后两者用 Prisma 预置会话、**不**触发真实 AI。`global-setup.ts` 预热 dev 路由；`playwright.config.ts` 经 `@next/env` 的 `loadEnvConfig` 让测试进程读到 `DATABASE_URL`（POST /api/charts 与预置会话均需可用 DB）。
@@ -181,7 +204,7 @@ npm run build      # 生产构建
 1. **推送 / 部署**：配置 git remote 后推 `bazi-workbench-implementation`；或合回 `master`。
 2. **限流换共享存储（Redis）**——上线多实例前的前置项。
 3. **真太阳时精确化**：出生表单时辰改「时:分」并接通 `correctTrueSolarHour`，消除时辰中心近似。
-4. **运势 K 线增强**：流年级别细分 / hover 自定义 tooltip。
+4. **运势 K 线增强**：~~流年级别细分~~（2026-06-23 已做，见 §12）/ hover 自定义 tooltip。
 5. 视产品方向再议：用户账户 / 支付 / 管理后台 / 营销页（spec 明确不在首发范围）。
 
 > 已完成：真实 Postgres 手测全链路（原 1）、Playwright E2E 主流程回归（原 2）。
@@ -202,4 +225,5 @@ npm run build      # 生产构建
 - **打分（`lib/charts/fortune.ts`，纯函数）**：每步大限取其宫位（含对宫 0.4 权，三方四正的简化）的星曜打分——吉星/主星庙陷/煞星/四化（禄权科+、忌-），原始分经 `toIndex` 映射到 0–100 运势指数。`open=上一根 close`，`high/low` 由煞忌不稳定度派生，`up=close≥open`。
 - **诚实口径**：这是**透明加权的盘面强弱推演，非命运预测**，UI 已标注（与校准设计 §10 心理学护栏一致）。不要把它包装成"科学算命"。
 - **渲染（`components/chart/FortuneChart.tsx`）**：零依赖手写 SVG，含网格/面积渐变/辉光主线/蜡烛/当前大限高亮/坐标。点击蜡烛 → `onSelectBranch` 定位对应宫位（与盘面、inspector 联动）。
-- **数据来源约束**：仅用现有 `ZiweiChart.daXians` + `palaces.stars`，未引流年；如要更细可加流年但需评估口径。
+- **数据来源约束**：仅用现有 `ZiweiChart.daXians` + `palaces.stars`。
+- **流年下钻（2026-06-23）**：`buildFortuneSeries` 现为**每步大限再细分 10 根流年蜡烛**（`FortuneCandle.flowYears`）。口径：流年命宫按**流年地支**（`(公历年-4)%12`，子=0；公历年=出生年+age，与 `currentAge=currentYear-year` 同源）在十二宫轮转，对其所落**本命宫位**的星曜（含对宫 0.4 权）同法打分——**四化仍以本命年干为准、固定不动，未引入飞星派的流年四化叠加**（守 §6 决策 #3）。`FortuneChart` 改为 client 组件：上带大限走势可点击，默认展开当前大限（`currentDaXianIndex`），下带渲染该限流年（age+干支标签、当前年高亮），点击大限切换展开、点击任一蜡烛 `onSelectBranch` 联动盘面。单测见 `fortune.test.ts`（流年边界/地支落宫/当前年标记）。

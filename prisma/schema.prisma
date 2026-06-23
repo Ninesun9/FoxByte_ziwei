@@ -90,6 +90,8 @@ model CalibrationProbe {
   theme     String
   polarity  String
   source    String
+  kind      String             @default("binary") // binary | area | direction
+  options   Json? // 强迫选择/方向题的选项；binary 题为空
   question  String
   rationale String
   answer    CalibrationAnswer?
@@ -102,7 +104,8 @@ model CalibrationAnswer {
   id        String           @id @default(cuid())
   probeId   String           @unique
   probe     CalibrationProbe @relation(fields: [probeId], references: [id], onDelete: Cascade)
-  response  String // hit | miss | partial | unknown
+  response  String // binary: hit|miss|partial|unknown；area/direction: 占位 'choice'
+  choice    String? // area: 主题值|'none'；direction: up|down|flat
   note      String?
   createdAt DateTime         @default(now())
 }

@@ -5,7 +5,7 @@ import { checkRateLimit, rateLimitKey } from '@/lib/api/rate-limit';
 import { buildBaziChart } from '@/lib/bazi/engine';
 import { buildProbes } from '@/lib/calibration/probes';
 import { buildRectifyProbes } from '@/lib/calibration/rectify';
-import { birthInfoFromRecord, rectifyBirthFromRecord } from '@/lib/calibration/service';
+import { birthInfoFromRecord, rectifyBirthFromRecord, toJson } from '@/lib/calibration/service';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 
 interface StartBody {
@@ -51,12 +51,17 @@ export async function POST(request: Request) {
             theme: p.theme,
             polarity: p.polarity,
             source: p.source,
+            kind: p.kind,
+            options: p.options ? toJson(p.options) : undefined,
             question: p.question,
             rationale: p.rationale,
           })),
         },
       },
-      select: { id: true, probes: { select: { id: true, year: true, age: true, theme: true, question: true } } },
+      select: {
+        id: true,
+        probes: { select: { id: true, year: true, age: true, theme: true, kind: true, options: true, question: true } },
+      },
     });
 
     await writeApiLog({ route: '/api/calibration/start', method: 'POST', statusCode: 200, durationMs: Date.now() - startedAt });

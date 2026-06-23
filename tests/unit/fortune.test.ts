@@ -30,4 +30,41 @@ describe('buildFortuneSeries', () => {
   it('is deterministic', () => {
     expect(buildFortuneSeries(chart)).toEqual(buildFortuneSeries(chart));
   });
+
+  it('expands each 大限 into one 流年 candle per year with valid bounds', () => {
+    const series = buildFortuneSeries(chart);
+    for (const c of series.candles) {
+      expect(c.flowYears.length).toBe(c.endAge - c.startAge + 1);
+      c.flowYears.forEach((f, i) => {
+        expect(f.age).toBe(c.startAge + i);
+        expect(f.year).toBe(chart.birthInfo.year + f.age);
+        expect(f.high).toBeGreaterThanOrEqual(Math.max(f.open, f.close));
+        expect(f.low).toBeLessThanOrEqual(Math.min(f.open, f.close));
+        expect(f.close).toBeGreaterThanOrEqual(0);
+        expect(f.close).toBeLessThanOrEqual(100);
+        expect(f.up).toBe(f.close >= f.open);
+        expect(f.ganZhi).toMatch(/^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/);
+      });
+    }
+  });
+
+  it('flow-year 流年命宫 lands on the palace matching the year 地支', () => {
+    const series = buildFortuneSeries(chart);
+    for (const c of series.candles) {
+      for (const f of c.flowYears) {
+        expect(f.palaceBranch).toBe(((f.year - 4) % 12 + 12) % 12);
+      }
+    }
+  });
+
+  it('marks the current 大限 index and the current year flow candle', () => {
+    const series = buildFortuneSeries(chart);
+    if (series.currentDaXianIndex >= 0) {
+      const cur = series.candles[series.currentDaXianIndex];
+      expect(cur.isCurrent).toBe(true);
+      const currentFlow = cur.flowYears.filter(f => f.isCurrent);
+      expect(currentFlow.length).toBe(1);
+      expect(currentFlow[0].age).toBe(chart.currentAge);
+    }
+  });
 });
